@@ -41,6 +41,19 @@ export default function SystemPipelinePage({studyId}:{studyId:string}){
  },[studyId,plan,registration,authorContext,canReadDisease,app.refreshTick]);
  const batch=info?.batches.find(b=>b.batch_id===selected);const disabled=saving||!!info?.busy;
  const operator=author??(priorAuthor?.context===authorContext?priorAuthor.name:'');
+ const currentAction=info?.current_action;
+ /** 续做当前研究由服务端选任务；刷新或返回页面只读取进度。 */
+ async function resumeCurrent(){
+  if(currentAction?.kind!=='task'||disabled)return;
+  setSaving(true);setError('');setNotice('');
+  try{
+   const result=await api.resumeCurrentPipeline(studyId,currentAction.expected_input_hash);
+   if(result.task.state==='failed')setError(result.task.error_zh??'任务启动失败');
+   else{setNotice(result.message_zh);app.trackTasks([result.task]);app.openTasks(result.task.task_id);}
+   app.bumpRefresh();
+  }catch(e){setError(errorText(e));if(e instanceof ApiError&&e.status===409)setTick(n=>n+1);}
+  finally{setSaving(false);}
+ }
  /** 原一次授权用于首轮，续做只绑定已有批次；409刷新后不自动重交。 */
  async function execute(start:boolean){if(!info||disabled)return;if(start&&(!operator.trim()||!info.start.enabled))return;
   if(!start&&!batch?.continue_enabled)return;setSaving(true);setError('');setNotice('');
@@ -64,7 +77,16 @@ export default function SystemPipelinePage({studyId}:{studyId:string}){
    <p>{info?.study_label_zh}</p>{info?.purpose_zh&&<div className="small muted">{info.purpose_zh}</div>}</section>
   {error&&<Alert type="error" showIcon message={error} action={<Button onClick={()=>setTick(n=>n+1)}>重新读取</Button>}/>}
   {notice&&<Alert type="success" showIcon message={notice}/>}
-  {!info?(!error&&<Skeleton active/>):<>
+  {!info?(!error&&<Skeleton active/>):currentAction?<section className="card stack" aria-label="当前步骤">
+   <h2 style={{margin:0}}>{currentAction.title_zh}</h2>
+   <p style={{margin:0}}>{currentAction.detail_zh}</p>
+   <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+    {currentAction.kind==='task'&&<Button type="primary" loading={saving} disabled={disabled} onClick={resumeCurrent}>继续计算</Button>}
+    {currentAction.module_id&&<Button type={currentAction.kind==='task'?'default':'primary'}
+     href={hrefFor({page:'study',studyId,moduleId:currentAction.module_id})}>打开 {currentAction.module_id}</Button>}
+    <Button onClick={()=>app.openTasks(currentAction.task_id)}>查看后台任务</Button>
+   </div>
+  </section>:<>
    {info.busy&&<Alert type="info" showIcon message="本研究后台任务正在进行" description="任务完成后刷新实际状态。"/>}
    {!info.busy&&<section className="card stack" id="pipeline-start"><h2>开始计算</h2>
     {!info.start.enabled&&<Alert type="warning" showIcon message="请先处理下列资料" description={<ul style={{margin:0,paddingLeft:20}}>
@@ -85,6 +107,9 @@ export default function SystemPipelinePage({studyId}:{studyId:string}){
      <Select aria-label="已有执行批次" value={selected} style={{width:'100%'}} onChange={setSelected} disabled={saving}
       options={info.batches.map((b,i)=>({value:b.batch_id,label:`批次 ${i+1} · ${b.mode_label_zh} · ${b.latest_event?.state_label_zh??'已保存授权'}`}))}/>}
      {batch&&<><Parameters value={batch}/><p>{batch.latest_event?.state_label_zh??'已保存授权，尚无执行流水'}</p>
+      {batch.latest_event?.event==='failed'&&<Alert type="warning" showIcon message={batch.latest_event.stage_label_zh+'需要处理'}
+       description={batch.latest_event.error_zh} action={batch.latest_event.module_id?<Button
+        href={hrefFor({page:'study',studyId,moduleId:batch.latest_event.module_id})}>打开对应阶段</Button>:undefined}/>}
       {batch.continue_blockers.length>0&&<Alert type="warning" message={batch.continue_blockers.join('；')}/>}
       <div style={{display:'flex',gap:12,flexWrap:'wrap'}}><Button disabled={disabled||!batch.continue_enabled} onClick={()=>execute(false)}>按当前状态续做本批</Button>
        <Button href={hrefFor({page:'study',studyId,moduleId:'A07'})}>查看报告与复核</Button><Button onClick={()=>setTick(n=>n+1)}>刷新实际状态</Button></div>

@@ -259,6 +259,7 @@ class Views:
             "title_zh": " · ".join(x for x in (intake.get("formula"), intake.get("disease")) if x) or study_id,
             "kind": manifest.get("kind"),
             "workflow_profile": manifest.get("workflow_profile"),
+            "has_analysis_plan": intake.get("analysis_plan_profile") == "ModuleA.analysis_plan.1",
             "trashed": bool(manifest.get("trashed", False)),
             "created_at": manifest.get("created_at"),
             "updated_at": manifest.get("updated_at"),

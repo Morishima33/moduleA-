@@ -156,6 +156,40 @@ class PlanStagesHttpTests(unittest.TestCase):
         self.assertEqual(saved['task']['kind'], 'a04_plan_selection')
         self.assertIsNone(self.w.analysis_plan_info(self.sid)['a04_selection'])
 
+    def test_workbench_resumes_existing_personalized_intersection_without_new_batch(self):
+        a03 = self.w.execute_analysis_plan_stage(self.sid, body(self.w, self.sid, 'A03'))
+        base = f'/studies/{self.sid}/analysis-plan/system-pipeline'
+        status, page = self.call('GET', base)
+        self.assertEqual(status, 200, page)
+        self.assertEqual(page['current_action']['kind'], 'review')
+        self.assertEqual(page['current_action']['module_id'], 'A03')
+        self.assertEqual(self.call('POST', base+'/resume', {'expected_input_hash':page['current_action']['expected_input_hash']})[0], 409)
+        self.w.review(self.sid, a03['run_id'], 'approved', '隔离测试', '确认已有交集')
+        before = self.w.load(self.sid)
+        status, page = self.call('GET', base)
+        self.assertEqual(status, 200, page)
+        action = page['current_action']
+        self.assertEqual(action['kind'], 'task')
+        self.assertEqual(self.call('POST', base+'/resume', {'expected_input_hash':'stale'})[0], 409)
+        with patch.object(self.app.tasks, '_spawn'):
+            status, saved = self.call('POST', base+'/resume', {'expected_input_hash':action['expected_input_hash']})
+        self.assertEqual(status, 202, saved)
+        self.assertEqual(saved['task']['kind'], 'plan_a03_followup')
+        self.assertEqual(self.w.load(self.sid), before)
+        self.assertEqual(self.call('POST', base+'/resume', {'expected_input_hash':action['expected_input_hash']})[0], 409)
+
+    def test_old_system_batch_does_not_take_over_a_later_staged_intersection(self):
+        from modulea.api.current_pipeline import next_step
+        from modulea.core import system_execution
+
+        self.w.execute_analysis_plan_stage(self.sid, body(self.w, self.sid, 'A03'))
+        manifest = self.w.load(self.sid)
+        manifest[system_execution.BATCHES] = [{'historical': True}]
+        self.w.save(manifest)
+        with patch.object(system_execution, 'read_batch', return_value=({'foundation_stage': None}, self.plan)):
+            action = next_step(self.w, self.sid, self.settings, None)[0]
+        self.assertEqual((action['kind'], action['module_id']), ('review', 'A03'))
+
     def test_csrf_hidden_stale_busy_and_worker_revalidation(self):
         """非法请求不入队，排队后上游改变则实际科学任务失败且不发布结果。"""
         request=body(self.w,self.sid,'A03')

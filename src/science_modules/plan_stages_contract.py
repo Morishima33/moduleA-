@@ -58,6 +58,8 @@ def info(workflow,sid):
         config=workflow.run(m,rid)['config'] if rid else {}
         inputs=workflow.run(m,rid)['inputs'] if rid else {}
         active=bool(rid and workflow.active(m,rid))
+        archived = workflow.result(m, rid) if active else None
+        completed = bool(archived and archived['outcome'] != 'failed')
         if stage=='A02':
             if rid:reasons.append('已有A02，请在A02来源、范围及身份入口补齐当前版本，不重新初始化')
             if m.get('workflow_profile')!='A00.preupload.2':reasons.append('五库初始化要求已核验疾病身份的新登记')
@@ -67,7 +69,7 @@ def info(workflow,sid):
                 parent=m['current'].get(module)
                 if not parent or not workflow.approved(m,parent):reasons.append('请先通过当前'+module)
             versions = {'A03': ('A03.plan_intersection.1',), 'A04': ('A04.plan_network.1', 'A04.plan_network.3')}
-            if active and draft and inputs.get('analysis_plan_id')==draft['plan_id'] and config.get('version') in versions[stage]:
+            if completed and draft and inputs.get('analysis_plan_id')==draft['plan_id'] and config.get('version') in versions[stage]:
                 reasons.append('本方案已有当前有效'+stage+'，请核查或复核结果，不重复生成')
         if draft and stage in ('A03','A04'):
             a01=m['current'].get('A01')
@@ -76,7 +78,7 @@ def info(workflow,sid):
             if old and any(old['plan']['parameters'][key]!=draft['plan']['parameters'][key] for key in ('a01.ob_min','a01.dl_min')):
                 reasons.append('本方案A01门槛已变化，须先生成并复核对应A01/A03')
         stages.append({'stage':stage,'enabled':not reasons,'blockers':reasons,'current_run':rid,
-                       'active':active,'approved':bool(rid and workflow.approved(m,rid))})
+                       'active':active,'completed':completed,'approved':bool(rid and workflow.approved(m,rid))})
     return {'schema_version':VERSION,'supported':intake.get('analysis_plan_profile')==PLAN_VERSION,
             'expected_input_hash':fingerprint(snapshot),'expected_a00':a00 or '',
             'expected_plan_id':draft['plan_id'] if draft else '',

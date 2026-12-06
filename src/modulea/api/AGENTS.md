@@ -1,5 +1,15 @@
 # api/ — 本机 JSON 接口契约（前端与后端的唯一约定）
 
+## 计算工作台继续当前个性化研究
+
+GET `/studies/{sid}/analysis-plan/system-pipeline` 的 `current_action` 为空时沿用原批次入口。已进入分阶段计算的个性化研究返回当前动作；早期统一任务失败后已有分阶段交集时，按当前交集继续。动作含 `kind`（`task`、`review`、`waiting`、`busy`）、`module_id`、`title_zh`、`detail_zh`、`expected_input_hash`，活动任务另含 `task_id`。读取不排队、不生成科学结果。
+
+`StudyInfo.has_analysis_plan` 来自本研究登记，只决定是否显示返回计算工作台的入口。
+
+POST 同路径下 `/resume` 仅接收 `expected_input_hash`。服务器重算当前动作与输入指纹，校验通过后用原任务队列提交，返回 `task` 和 `message_zh`。输入更新、当前需复核、研究只读或有活动任务时拒绝。前端只显示服务器给出的动作及对应模块入口。
+
+统一批次流水条目返回对应的可打开 `module_id`，无法对应单个模块时为 `null`。失败提示使用原阶段原因。
+
 GET `/study-openings` 返回 `{items: StudyInfo[]}`，仅供首页打开研究。按现有非回收站项目索引列出研究，标题来自经指纹核对的A00登记。单项A00损坏时保留项目编号入口，详情由原核验接口报告。身份目录不携带进度、结果或任何操作资格。原 `/studies`、`/inbox` 与 `/workspace` 保持完整校验，前两者由页面按需读取。
 
 ## 2026-11-19 研究页先显示登记信息和导航

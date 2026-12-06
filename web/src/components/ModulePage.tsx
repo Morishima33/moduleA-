@@ -124,8 +124,6 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
         </div>
         <div style={{ flex: '1 1 200px', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, minWidth: 0 }}>
           <StatusPill code={st.code} label={st.label_zh} large />
-          {view.creation_plan&&!view.historical&&app.session?.capabilities.system_pipeline&&
-            <Button href={hrefFor({page:'system-pipeline',studyId})}>打开计算工作台</Button>}
           {view.run ? (
             <span className="tiny muted" style={{ textAlign: 'right' }}>
               <Tooltip title={`运行编号：${view.run.run_id}`}><span>{view.historical ? '查看版本' : '当前版本'} {view.run.order_zh}</span></Tooltip>

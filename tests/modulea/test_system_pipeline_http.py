@@ -47,6 +47,17 @@ class SystemPipelineHttpTests(unittest.TestCase):
         status,trace=self.call('GET',f'/studies/{self.sid}/trace/export.json');self.assertEqual(status,200,trace)
         self.assertTrue(trace['plan_decisions']['system_pipeline'])
 
+    def test_unstandardized_disease_candidates_keep_new_batch_entry(self):
+        manifest = self.w.load(self.sid)
+        manifest.pop(system_execution.BATCHES)
+        self.w.save(manifest)
+        before = self.w.load(self.sid)
+        status, page = self.call('GET', self.path)
+        self.assertEqual(status, 200, page)
+        self.assertIsNone(page['current_action'])
+        self.assertTrue(page['start']['enabled'], page['start']['blockers'])
+        self.assertEqual(self.w.load(self.sid), before)
+
     def test_token_origin_schema_stale_busy_and_trash_do_not_submit_or_compute(self):
         before=self.w.load(self.sid);value=system_pipeline.info(self.w,self.sid)['batches'][0]
         body={'batch_id':self.batch_id,'expected_input_hash':value['expected_input_hash']}

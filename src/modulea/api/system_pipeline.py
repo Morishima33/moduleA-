@@ -7,11 +7,24 @@ from .errors import ApiError,from_contract
 
 def info(app,req,sid):
     """只读已有批次与流水；不联网计算、不自动重试或替用户确认。"""
-    w=app.kernel.workflow();value=system_pipeline.info(w,sid);value['start']=system_execution.info(w,sid)
+    from .current_pipeline import next_step
+    w=app.kernel.workflow();active=app.tasks.active_for(sid)
+    with w.handoff_read_cache():
+        candidate=next_step(w,sid,app.settings,active)
+        if candidate:
+            manifest=w.load(sid);current=manifest['current'];intake=w.result(manifest,current['A00'])['summary']
+            action=candidate[0]
+            return {'schema_version':system_pipeline.VERSION,'batches':[],'busy':bool(active),
+                    'automatic_execution_available':True,'current_action':action,
+                    'study_label_zh':f"{intake.get('formula', '')} 与 {intake.get('disease', '')}",
+                    'purpose_zh':'流程测试' if intake.get('analysis_purpose')=='workflow_test' else '研究计算',
+                    'start':{'enabled':False,'supported':True,'blockers':[], 'expected_a00':current['A00'],
+                             'expected_plan_id':'','expected_input_hash':''}}
+    value=system_pipeline.info(w,sid);value['start']=system_execution.info(w,sid);value['current_action']=None
     try:system_pipeline.required_inputs(w,w.load(sid))
     except ContractError as error:
         value['start']['enabled']=False;value['start']['blockers'].append(str(error))
-    m=w.load(sid);home=w.location(sid);value['busy']=bool(app.tasks.active_for(sid))
+    m=w.load(sid);home=w.location(sid);value['busy']=bool(active)
     intake=w.result(m,m['current']['A00'])['summary'] if m['current'].get('A00') else {}
     value['study_label_zh']=str(intake.get('formula',''))+' 与 '+str(intake.get('disease',''))
     value['purpose_zh']='流程测试，仅用于技术核验，不作为正式研究结论' if intake.get('analysis_purpose')=='workflow_test' else '研究计算用于提出待验证线索，结论仍需独立复核'
@@ -32,6 +45,9 @@ def info(app,req,sid):
         item['continue_enabled']=not blockers;item['continue_blockers']=blockers
         for entry in item['history']:
             entry['stage_label_zh']=labels.get(entry.get('stage'),'本批执行')
+            links={'A04_SELECTION':'A04','A06_INPUT':'A06_PREP','A06_QUALIFY':'A06_PREP'}
+            stage=entry.get('stage')
+            entry['module_id']=links.get(stage,stage) if stage in labels else None
             entry['state_label_zh']=('不适用' if entry.get('state')=='not_applicable' else '阶段已归档') if entry['event']=='stage' else {
                 'started':'已登记执行','finished':'报告待结论复核','failed':'执行失败，原件保留'}[entry['event']]
         item['latest_event']=item['history'][-1] if item['history'] else None

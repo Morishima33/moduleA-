@@ -113,6 +113,17 @@ class PlanStageTests(unittest.TestCase):
         after=self.w.load(self.sid);self.assertEqual(after['reviews'],before['reviews']);self.assertNotIn('A05',after['current'])
         self.assertEqual(len(after['analysis_plan_stage_receipts']),2)
 
+    def test_incomplete_a04_does_not_disable_resuming_current_plan(self):
+        self.prepare_a03()
+        pending = self.w.begin(self.sid, 'A04', {'analysis_plan_id':self.draft['plan_id']},
+                               {'version':'A04.plan_network.1'}, '模拟中断后只留下运行记录')
+        status = next(row for row in info(self.w, self.sid)['stages'] if row['stage']=='A04')
+        self.assertTrue(status['enabled'])
+        with patch.object(network, 'request', side_effect=network_request):
+            result = self.w.execute_analysis_plan_stage(self.sid, body(self.w, self.sid, 'A04'))
+        self.assertNotEqual(result['run_id'], pending['run_id'])
+        self.assertIsNone(self.w.load(self.sid)['runs'][pending['run_id']]['result_file'])
+
     def test_new_intersection_cannot_fall_back_to_fixed_five_selection(self):
         self.prepare_a03()
         with self.assertRaises(ContractError):self.w.selection_binding(self.sid)

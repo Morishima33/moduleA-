@@ -18,7 +18,7 @@ def info(workflow,sid):
     native=bool(a03 and workflow.run(manifest,a03)['config'].get('version')=='A03.plan_intersection.1')
     if not native:blockers.append('当前A03尚不是新方案交集')
     old=workflow.result(manifest,selected) if selected else None
-    current=bool(selected and workflow.active(manifest,selected) and draft
+    current=bool(old and old['outcome']!='failed' and workflow.active(manifest,selected) and draft
                  and workflow.run(manifest,selected)['config'].get('version')=='A03.plan_selection.1'
                  and workflow.run(manifest,selected)['inputs'].get('analysis_plan_id')==draft['plan_id'])
     if current:blockers.append('本方案已有有效成分名单，请核对或独立复核，不重复生成')

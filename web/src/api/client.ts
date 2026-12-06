@@ -156,6 +156,7 @@ export const api = {
   bindSystemSources: (sid:string,body:import('./types').SystemSourceBindingRequest)=>request<{task:Task;request_id:string;message_zh:string}>('POST',`/studies/${sid}/analysis-plan/system-acquisition/bind`,body),
   startSystemPipeline: (sid:string,body:Record<string,unknown>)=>request<{task:Task;batch_id:string;message_zh:string}>('POST',`/studies/${sid}/analysis-plan/system-pipeline/start`,body),
   continueSystemPipeline: (sid:string,body:{batch_id:string;expected_input_hash:string})=>request<{task:Task;batch_id:string;message_zh:string}>('POST',`/studies/${sid}/analysis-plan/system-pipeline/continue`,body),
+  resumeCurrentPipeline: (sid:string, expected_input_hash:string)=>request<{task:Task;message_zh:string}>('POST',`/studies/${sid}/analysis-plan/system-pipeline/resume`,{expected_input_hash}),
   /** 新版阶段不接旧continue，不接收浏览器科学参数或来源路径。 */
   executePlanStage:(sid:string,body:Record<string,unknown>)=>request<{task:Task;message_zh:string}>('POST',`/studies/${sid}/analysis-plan/stages/execute`,body),
   /** 名单只在后台按实际方案生成，客户端不提交科学选择结果。 */

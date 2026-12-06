@@ -256,6 +256,7 @@ export interface StudyInfo {
   disease: { name_zh: string | null; mesh_term: string | null; mesh_ui: string | null };
   kind: string | null;
   workflow_profile: string | null;
+  has_analysis_plan?: boolean;
   trashed: boolean;
   created_at: string | null;
   updated_at: string | null;
@@ -961,9 +962,11 @@ export interface TrialPreparationInfo {
 }
 /** 统一批次仅读服务端状态和原参数，首次确认不代签科研结论。 */
 export interface PipelineParameters {parameter_hash?:string;mode_label_zh?:string;parameters?:{key:string;label_zh:string;value:string|number|boolean;unit:string}[]}
-export interface SystemPipelineEvent {attempt_id:string;event:string;stage?:string;stage_label_zh:string;state_label_zh:string;state?:string;reason_zh?:string;error_zh?:string;created_at:string;report_run_id?:string}
+export interface SystemPipelineEvent {attempt_id:string;event:string;stage?:string;module_id?:string|null;stage_label_zh:string;state_label_zh:string;state?:string;reason_zh?:string;error_zh?:string;created_at:string;report_run_id?:string}
 export interface SystemPipelineInfo {
  study_label_zh:string;purpose_zh:string;busy:boolean;automatic_execution_available:boolean;
+ current_action?:{kind:'task'|'review'|'waiting'|'busy';module_id:string|null;title_zh:string;detail_zh:string;
+  expected_input_hash:string;task_id?:string}|null;
  start:PipelineParameters&{enabled:boolean;supported:boolean;blockers:string[];expected_a00:string;expected_plan_id:string;expected_input_hash:string};
  batches:(PipelineParameters&{batch_id:string;plan_id:string;expected_input_hash:string;continue_enabled:boolean;continue_blockers:string[];
   history:SystemPipelineEvent[];latest_event:SystemPipelineEvent|null})[];

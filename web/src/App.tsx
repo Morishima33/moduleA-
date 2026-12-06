@@ -137,7 +137,7 @@ export default function App() {
       openNewStudy: () => setNewStudyOpen(true),
       trackTasks,
       setCrumb,
-      currentStudyId: route.page === 'study' || route.page === 'plan-pockets' ? route.studyId || null : null,
+      currentStudyId: route.page === 'study' || route.page === 'plan-pockets' || route.page === 'system-pipeline' ? route.studyId || null : null,
     }),
     [session, refreshTick, bumpRefresh, openTasks, trackTasks, route.page, route.studyId],
   );

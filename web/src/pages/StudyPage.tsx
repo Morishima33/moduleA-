@@ -214,6 +214,8 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
             {!medium && <Button icon={<MenuOutlined />} onClick={() => setNavOpen(true)}>模块导航</Button>}
             <h1 style={{ margin: 0, fontSize: 20, flex: '1 1 200px', minWidth: 0 }}>{s.title_zh} <KindTag kind={s.kind} /></h1>
+            {s.has_analysis_plan && !s.trashed && app.session?.capabilities.system_pipeline &&
+              <Button href={hrefFor({page:'system-pipeline',studyId})}>打开计算工作台</Button>}
             {study && <Dropdown menu={{ items: menuItems, onClick: ({ key }) => (key === 'continue' ? doContinue() : setManage(key as 'trash' | 'restore')) }}>
               <Button icon={<MoreOutlined />}>研究管理</Button>
             </Dropdown>}

@@ -118,6 +118,7 @@ class App:
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/system-pipeline", self.get_system_pipeline),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/system-pipeline/start", self.post_system_pipeline_start),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/system-pipeline/continue", self.post_system_pipeline_continue),
+            ("POST", rf"/api/v1/studies/{ID}/analysis-plan/system-pipeline/resume", self.post_current_pipeline_resume),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/a00-followup", self.post_a00_followup),
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/a03-input-review", self.get_a03_input_review),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/a03-input-review", self.post_a03_input_review),
@@ -774,6 +775,11 @@ class App:
         """只对当前实际输入明确续做，不从GET或重启自动执行。"""
         from .system_pipeline import execute
         return execute(self,req,study_id)
+
+    def post_current_pipeline_resume(self, req, study_id):
+        """从计算工作台续接已有个性化结果。"""
+        from .current_pipeline import resume
+        return resume(self, req, study_id)
 
     def post_plan_report(self,req,study_id):
         """明确提交实际同批双报告，不在HTTP生成文档。"""

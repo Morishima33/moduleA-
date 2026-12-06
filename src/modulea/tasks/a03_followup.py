@@ -46,7 +46,7 @@ def execute(new_workflow, sid, payload, *, rscript, progress):
                 review = current_approval(workflow, sid, payload)
                 status = stage_info(workflow, sid)
                 stage = next(row for row in status['stages'] if row['stage'] == 'A04')
-                if stage['active']:
+                if stage['completed']:
                     run = workflow.run(workflow.load(sid), stage['current_run'])
                     if run['inputs'].get('analysis_plan_id') == payload['plan_id']:
                         report('已有 A04 网络，检查是否还需身份补查')
