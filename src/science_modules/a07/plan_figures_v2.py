@@ -209,7 +209,7 @@ def heatmaps(facts, folder):
     return outputs
 
 
-def attach(workflow, payload, folder):
+def attach(workflow, payload, folder, *, additional_implementation=()):
     """独立二版归档，正文Degree图与全网概览分开；每件图与实现均留指纹。"""
     check_readability(payload)
     require(payload.get('figure_source') is None and payload.get('figures') == [], '事实包已有图件，不重复追加')
@@ -261,7 +261,7 @@ def attach(workflow, payload, folder):
              'modulea/core/plan_report_contract.py', 'modulea/core/analysis_plans.py',
              'modulea/core/system_validation.py', 'science_modules/analysis_protocol.py',
              'report_flow.py', 'contracts.py', 'workflow.py', 'storage.py')
-    for name in names:
+    for name in names + additional_implementation:
         target = folder/'code'/name; target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((src/name).read_bytes())
         implementation.append(file_record(home, target, 'plan_report_implementation'))

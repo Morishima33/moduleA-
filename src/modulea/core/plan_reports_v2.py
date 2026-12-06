@@ -110,6 +110,15 @@ def checked_inputs(workflow,m,inputs):
 
 def _publish(workflow,sid,body):
     """公开Workflow委托：先保存明确请求，锁外绘图/Word，锁内再核对真实上游并发布。"""
+    from science_modules.a07.plan_payload_v2 import build as facts
+    from science_modules.a07.plan_figures_v2 import attach
+    from science_modules.a07.plan_documents_v2 import build as document, validate_document
+    from science_modules.a07.plan_report_flow_v2 import validate_result
+    return publish_checked(workflow, sid, body, facts, attach, document, validate_document, validate_result)
+
+
+def publish_checked(workflow, sid, body, facts, attach, document, validate_document, validate_result):
+    """已选定协议的公用归档流程，先锁定输入，再生成并回读实际产物。"""
     with write_lock(workflow.root):
         m=workflow.load(sid)
         for ref in m.get(RECEIPTS,[]):
@@ -126,9 +135,6 @@ def _publish(workflow,sid,body):
         path=folder/'request.json';write_json(path,record);request_ref=file_record(home,path,'plan_report_request')
         m.setdefault(REQUESTS,[]).append(request_ref);workflow.save(m)
     source=archive_enrichment(workflow,m,folder)
-    from science_modules.a07.plan_payload_v2 import build as facts
-    from science_modules.a07.plan_figures_v2 import attach
-    from science_modules.a07.plan_documents_v2 import build as document,validate_document
     payload=facts(workflow,sid,source_evidence=source)
     require(payload['completion']['all_applicable_finished'],'报告必须等待所有适用分支结束，明确请求已保留')
     validate_receipts(workflow,workflow.load(sid),payload)
@@ -145,7 +151,6 @@ def _publish(workflow,sid,body):
     summary,tables,outcome=output(payload,documents)
     with write_lock(workflow.root):
         m=workflow.load(sid);require(is_active(workflow,m,run),'报告生成期间上游或校验已改变，不发布旧报告')
-        from science_modules.a07.plan_report_flow_v2 import validate_result
         validate_result(workflow.root,run,summary,tables,[],outcome)
         from .trace_export import _records
         sources=[];_records(inputs,sources);_records(payload,sources)

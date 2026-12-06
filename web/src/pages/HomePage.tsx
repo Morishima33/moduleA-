@@ -111,7 +111,9 @@ export default function HomePage() {
         openings === null ? (!error && <Skeleton active />) : openings.length === 0 ? <Empty description="还没有研究。点上方按钮新建。" /> :
           openings.map((study) => <article className="card study-card" key={study.study_id}>
             <h2 style={{margin:0,fontSize:19}}>{study.title_zh} <KindTag kind={study.kind} /></h2>
-            <Button type="primary" href={hrefFor({page:'study', studyId:study.study_id})}>打开研究</Button>
+            {study.has_analysis_plan && app.session?.capabilities.system_pipeline
+              ? <Button type="primary" href={hrefFor({ page: 'system-pipeline', studyId: study.study_id })}>打开计算工作台</Button>
+              : <Button type="primary" href={hrefFor({ page: 'study', studyId: study.study_id })}>打开研究</Button>}
           </article>)
       )}
 
@@ -162,13 +164,16 @@ export default function HomePage() {
 
 /** 单张研究卡片 */
 function StudyCardView({ card }: { card: StudyCard }) {
+  const { session } = useApp();
   const s = card.study; // 研究信息
   const mesh = s.disease.mesh_ui ? `MeSH ${s.disease.mesh_ui}${s.disease.mesh_term ? `（${s.disease.mesh_term}）` : ''}` : ''; // MeSH 显示
   const meta = [s.herbs_zh.join('、'), mesh, s.updated_at ? `更新于 ${fmtDate(s.updated_at)}` : ''].filter(Boolean).join(' · '); // 副标题
   const next = card.next_step; // 下一步
   const done = next?.code === 'done'; // 是否全部完成
-  // 打开研究：有下一步模块时直接定位到该模块
-  const open = () => navigate({ page: 'study', studyId: s.study_id, moduleId: next?.module_id || undefined });
+  // 现行分析研究默认进入计算工作台，旧研究继续定位到原下一步。
+  const useWorkbench = s.has_analysis_plan && session?.capabilities.system_pipeline;
+  const open = () => navigate(useWorkbench ? { page: 'system-pipeline', studyId: s.study_id } :
+    { page: 'study', studyId: s.study_id, moduleId: next?.module_id || undefined });
   const t = card.active_task; // 活动任务
   return (
     <article className="card study-card">
@@ -199,7 +204,9 @@ function StudyCardView({ card }: { card: StudyCard }) {
         {next && <span style={{ fontSize: 14, fontWeight: 500, color: done ? '#17633F' : '#7A4100' }}>{next.text_zh}</span>}
         {/* 待办数 */}
         <span className="small muted">待办 {card.todo_count} 项</span>
-        <Button type="primary" size="large" onClick={open}>{card.todo_count > 0 ? '继续' : '查看研究'}</Button>
+        <Button type="primary" size="large" onClick={open}>
+          {useWorkbench ? '打开计算工作台' : card.todo_count > 0 ? '继续' : '查看研究'}
+        </Button>
       </div>
     </article>
   );

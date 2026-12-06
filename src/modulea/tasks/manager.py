@@ -15,6 +15,7 @@ import os
 import signal
 import sqlite3
 import subprocess
+import sys
 import threading
 import threading
 import uuid
@@ -27,6 +28,7 @@ from ..child_environment import child_environment
 from ..config import LEGACY_SRC, Settings
 
 ACTIVE = ("queued", "running")
+AUTOMATIC_PIPELINE = "plan_automatic_pipeline"
 KINDS = {"a02_scope_review": "保存疾病范围核验", "a02_sources_retry": "重试A02失败来源", "a06_trial": "15×15全覆盖结合能试算","a06_coverage_confirm":"留存已确认可用范围（不计算结合能）","a06_coverage":"扩大受体可用范围技术核查（不计算批量结合能）","a06_quality":"两遍结构准备与质控（不计算批量结合能）","a03_selection":"保存对接成分候选，等待复核","a06_plan":"确认并保存A06两遍方案","a06_candidates": "生成A06两梯队候选名单", "a05_display": "确认并生成A05展示图表", "a04_identity": "确认并应用A04身份补查方案", "continue": "自动推进到下一人工关口", "source_upload": "分库资料上传与校验", "a01_sources": "整理已上传三库资料", "a04_ppi": "计算A04双分支PPI"}
 
 
@@ -71,6 +73,7 @@ KINDS['a05_plan_display'] = '准备A05分类核译或保存本批明确展示决
 KINDS['plan_system_validation'] = '真实复算本批科学证据并归档独立系统回执'
 KINDS['plan_report'] = '按同批真实系统证据生成主报告与简略版'
 KINDS['plan_system_pipeline'] = '按一次明确批次统一接续实际科学阶段和双报告'
+KINDS[AUTOMATIC_PIPELINE] = '自动分析与报告'
 KINDS['plan_a00_followup'] = '按已复核的 A00 准备资料并计算 A01、A02'
 KINDS['plan_a03_followup'] = '按已复核的 A03 并行计算 A04、A05'
 KINDS['plan_a03_input_review'] = '按集中核验决定复算并生成 A03 交集图表'
@@ -141,6 +144,8 @@ class TaskManager:
                 db.execute('ALTER TABLE tasks ADD COLUMN resource_owner_pid INTEGER')
             if 'process_identity' not in columns:
                 db.execute('ALTER TABLE tasks ADD COLUMN process_identity TEXT')
+            if 'requeued_at' not in columns:
+                db.execute('ALTER TABLE tasks ADD COLUMN requeued_at TEXT')
         self.reconcile()
 
     @contextmanager
@@ -179,6 +184,18 @@ class TaskManager:
         tasks = self.list(study_id, active_only=True, limit=1)
         return tasks[0] if tasks else None
 
+    def latest_automatic(self, study_id: str) -> dict | None:
+        """获取工作台所需的最新自动任务状态和登记编号，不返回内部请求。"""
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT state,error_zh,payload FROM tasks WHERE study_id=? AND kind=? ORDER BY created_at DESC,task_id DESC LIMIT 1",
+                (study_id, AUTOMATIC_PIPELINE),
+            ).fetchone()
+        if not row:
+            return None
+        return {'state': row['state'], 'error_zh': row['error_zh'],
+                'run_id': json.loads(row['payload'] or '{}').get('run_id')}
+
     def recovery_source(self, task: dict) -> dict:
         """恢复只接受同请求真实中断的原计算任务，取消或失败不视为中断。"""
         request = json.loads(task['payload'])
@@ -200,6 +217,7 @@ class TaskManager:
         data.pop("pid", None)
         data.pop('resource_owner_pid',None)
         data.pop('process_identity',None)
+        data.pop('requeued_at', None)
         data.pop("log_path", None)
         return data
 
@@ -247,38 +265,122 @@ class TaskManager:
         """提交任务。返回 (任务, 是否新建)。同一研究已有活动任务时返回该任务。"""
         if kind not in KINDS:
             raise ValueError("未知任务类型：" + kind)
+        encoded_payload = json.dumps(payload, ensure_ascii=False) if payload is not None else None
         with self._lock:
             self.reconcile_unlocked()
-            existing = self.active_for(study_id)
-            if existing:
-                return existing, False
             task_id = "task_" + uuid.uuid4().hex
             log_path = self.log_dir / (task_id + ".log")
             with self._connect() as db:
+                db.execute('BEGIN IMMEDIATE')
+                existing = db.execute("SELECT * FROM tasks WHERE study_id=? AND state IN ('queued','running') ORDER BY created_at DESC LIMIT 1",
+                                      (study_id,)).fetchone()
+                if existing:
+                    return self._public(existing), False
+                if kind == AUTOMATIC_PIPELINE:
+                    confirmed = db.execute(
+                        "SELECT * FROM tasks WHERE study_id=? AND kind=? AND payload=? ORDER BY created_at DESC LIMIT 1",
+                        (study_id, kind, encoded_payload),
+                    ).fetchone()
+                    if confirmed:
+                        return self._public(confirmed), False
                 db.execute("INSERT INTO tasks (task_id, study_id, kind, state, requested_by, log_path, created_at, payload) VALUES (?,?,?,?,?,?,?,?)",
-                           (task_id, study_id, kind, "queued", requested_by, str(log_path), _now(), json.dumps(payload, ensure_ascii=False) if payload is not None else None))
-            try:
-                self._spawn(task_id, log_path)
-            except Exception as error:
-                self.update(task_id, state="failed", finished_at=_now(),
-                            error_zh=f"任务启动失败（{type(error).__name__}）：{error}；请检查 science_python 与运行目录权限后手动重试。")
-            return self.get(task_id), True
+                           (task_id, study_id, kind, "queued", requested_by, str(log_path), _now(), encoded_payload))
+            self._start_queued(task_id, log_path)
+        if kind == AUTOMATIC_PIPELINE:
+            self.sync_automatic_failure(task_id)
+        return self.get(task_id), True
+
+    def _start_queued(self, task_id, log_path):
+        """启动器失败只影响原排队行，不能覆盖并发认领或取消。"""
+        try:
+            self._spawn(task_id, log_path)
+        except Exception as error:
+            with self._connect() as db:
+                db.execute("UPDATE tasks SET state='failed',finished_at=?,error_zh=? WHERE task_id=? AND state='queued' AND resource_owner_pid IS NULL",
+                           (_now(), f'任务启动失败（{type(error).__name__}）：{error}；请检查科学工具与运行目录。', task_id))
+
+    def resume_interrupted_automation(self) -> None:
+        """服务启动时只接续最近已明确授权、确实失去进程且未取消的自动任务。"""
+        from .process_tree import tree_alive
+
+        started = []
+        with self._lock:
+            self.reconcile_unlocked()
+            with self._connect() as db:
+                rows = db.execute("""
+                    SELECT task_id, pid, log_path FROM tasks AS old
+                    WHERE kind=? AND state='interrupted'
+                    AND NOT EXISTS (
+                        SELECT 1 FROM tasks AS other WHERE other.study_id=old.study_id
+                        AND (other.state IN ('queued','running')
+                        OR (other.kind=old.kind AND (other.created_at,other.task_id)>(old.created_at,old.task_id)))
+                    )
+                    """, (AUTOMATIC_PIPELINE,)).fetchall()
+            if not rows:
+                return
+            trees = {}
+            for path in self.settings.runtime_dir.glob('compute_slots/slot_*.json'):
+                try:
+                    value = json.loads(path.read_text('utf-8'))
+                    trees.setdefault(value['task_id'], []).append(value['tree'])
+                except (OSError, ValueError, TypeError, KeyError):
+                    # 无法确认旧科学进程组已退出时不接续。
+                    return
+            for row in rows:
+                try:
+                    if _pid_alive(row['pid']) or any(tree_alive(tree) for tree in trees.get(row['task_id'], ())):
+                        continue
+                except (OSError, ValueError):
+                    continue
+                with self._connect() as db:
+                    db.execute('BEGIN IMMEDIATE')
+                    changed = db.execute("""
+                        UPDATE tasks AS old SET state='queued',pid=NULL,resource_owner_pid=NULL,process_identity=NULL,
+                               started_at=NULL,finished_at=NULL,error_zh=NULL,
+                               message_zh='正在从上次已保存的进度恢复。',requeued_at=?
+                        WHERE task_id=? AND state='interrupted'
+                        AND NOT EXISTS (
+                            SELECT 1 FROM tasks AS other WHERE other.study_id=old.study_id
+                            AND (other.state IN ('queued','running')
+                            OR (other.kind=old.kind AND (other.created_at,other.task_id)>(old.created_at,old.task_id)))
+                        )
+                        """, (_now(), row['task_id'])).rowcount
+                if changed:
+                    self._start_queued(row['task_id'], Path(row['log_path']))
+                    started.append(row['task_id'])
+        for task_id in started:
+            self.sync_automatic_failure(task_id)
+
+    def sync_automatic_failure(self, task_id):
+        """失败已落入任务索引后，同步授权状态，让失败任务可明确重新开始。"""
+        task = self._raw(task_id)
+        if not task or task['kind'] != AUTOMATIC_PIPELINE or task['state'] != 'failed':
+            return
+        from ..core.automatic_pipeline import fail
+        from ..core.kernel import Kernel
+        try:
+            fail(Kernel(self.settings).workflow(), task['study_id'], json.loads(task['payload'])['run_id'],
+                 task['error_zh'] or '自动分析启动失败。')
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            print(f'任务失败已记录，研究进度同步失败：{error}', file=sys.stderr, flush=True)
 
     def reconcile_unlocked(self) -> None:
         with self._connect() as db:
-            rows = db.execute("SELECT task_id, state, pid, created_at FROM tasks WHERE state IN ('queued','running')").fetchall()
+            rows = db.execute("SELECT task_id, kind, state, pid, created_at, requeued_at FROM tasks WHERE state IN ('queued','running')").fetchall()
             for row in rows:
                 if _pid_alive(row["pid"]):
                     continue
                 if row["state"] == "queued":
                     try:
-                        created = datetime.fromisoformat(row["created_at"])
+                        created = datetime.fromisoformat(row["requeued_at"] or row["created_at"])
                         if (datetime.now(timezone.utc) - created).total_seconds() < 30:
                             continue
                     except (TypeError, ValueError):
                         pass
-                db.execute("UPDATE tasks SET state='interrupted', finished_at=?, error_zh=? WHERE task_id=? AND state IN ('queued','running')",
-                           (_now(), "任务进程已不存在；不会自动重跑，请确认后手动重试。", row["task_id"]))
+                message = ("任务进程已退出；服务启动时将核对是否能从已保存进度恢复。"
+                           if row['kind'] == AUTOMATIC_PIPELINE else "任务进程已不存在；不会自动重跑，请确认后手动重试。")
+                db.execute("UPDATE tasks SET state='interrupted', finished_at=?, error_zh=? WHERE task_id=? AND state=? AND pid IS ?",
+                           (_now(), message, row["task_id"], row['state'], row['pid']))
 
     def _spawn(self, task_id: str, log_path: Path) -> None:
         """用配置的科学解释器启动子进程：python -m modulea task-run <task_id>。"""
@@ -313,14 +415,33 @@ class TaskManager:
                        (process.pid,json.dumps(identity(process.pid)),task_id))
 
     def cancel(self, task_id: str) -> dict:
+        """取消与同服务启动恢复互斥。"""
+        with self._lock:
+            return self._cancel(task_id)
+
+    def _cancel(self, task_id):
+        """结束本任务进程树后留存取消决定，避免服务恢复后再次开始。"""
         task = self._raw(task_id)
         if not task:
             raise KeyError(task_id)
-        if task["state"] not in ACTIVE:
+        automatic = task['kind'] == AUTOMATIC_PIPELINE
+        if task["state"] not in ACTIVE and not (automatic and task['state'] == 'interrupted'):
             return self.get(task_id)
         if _pid_alive(task["pid"]):
             from .process_identity import terminate_owned
             terminate_owned(task['pid'],json.loads(task.get('process_identity') or 'null'))
+        if automatic:
+            with self._connect() as db:
+                changed = db.execute("""
+                    UPDATE tasks SET state='cancelled',finished_at=?,error_zh=?
+                    WHERE task_id=? AND state IN ('queued','running','interrupted') AND pid IS ?
+                    """, (_now(), '用户取消；已核验的阶段结果保留。', task_id, task['pid'])).rowcount
+            if not changed:
+                return self.get(task_id)
+            from ..core.automatic_pipeline import cancel
+            from ..core.kernel import Kernel
+            cancel(Kernel(self.settings).workflow(), task['study_id'], json.loads(task['payload'])['run_id'])
+            return self.get(task_id)
         self.update(task_id, state="cancelled", finished_at=_now(), error_zh="用户取消；本次未完整提交的运行不可复用，原文件保留")
         if task["kind"] in ("a06_auto_run", "a06_auto_start", "a06_resume"):
             from ..core.kernel import Kernel
@@ -340,6 +461,8 @@ class TaskManager:
             raise KeyError(task_id)
         if task["state"] in ACTIVE:
             return self.get(task_id), False
+        if task['kind'] == AUTOMATIC_PIPELINE:
+            raise ValueError('请从本研究的自动分析入口重新核对当前输入后开始。')
         if task['kind'] in ('a06_auto_start','a06_auto_run','a06_resume') and task.get('payload'):
             request = json.loads(task['payload'])
             if request.get('policy_version') == 'A06.automatic.3' and task['state'] != 'cancelled':

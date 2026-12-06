@@ -962,6 +962,33 @@ export interface TrialPreparationInfo {
 }
 /** 统一批次仅读服务端状态和原参数，首次确认不代签科研结论。 */
 export interface PipelineParameters {parameter_hash?:string;mode_label_zh?:string;parameters?:{key:string;label_zh:string;value:string|number|boolean;unit:string}[]}
+export interface AutomaticPipelineStage {
+  stage: string;
+  stage_label_zh?: string;
+  state: string;
+  state_label_zh?: string;
+  reason_zh: string;
+  run_id?: string | null;
+  module_id?: string | null;
+  counts?: Record<string, number | string>;
+  evidence?: { label_zh: string; text?: string; text_zh?: string; url?: string }[];
+  preview?: {
+    total: number;
+    rows: { compound: string; receptor: string; score: number | null; state_zh: string; reason_zh: string }[];
+  };
+}
+export interface AutomaticPipelineInfo {
+  supported: boolean;
+  study_label_zh: string;
+  state: 'idle' | 'running' | 'complete' | 'partial' | 'paused' | 'failed';
+  can_start: boolean;
+  expected_input_hash: string | null;
+  message_zh: string;
+  task_id?: string | null;
+  stages: AutomaticPipelineStage[];
+  downloads?: { name: string; label_zh: string; url: string }[];
+  blockers?: string[];
+}
 export interface SystemPipelineEvent {attempt_id:string;event:string;stage?:string;module_id?:string|null;stage_label_zh:string;state_label_zh:string;state?:string;reason_zh?:string;error_zh?:string;created_at:string;report_run_id?:string}
 export interface SystemPipelineInfo {
  study_label_zh:string;purpose_zh:string;busy:boolean;automatic_execution_available:boolean;

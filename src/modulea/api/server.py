@@ -32,7 +32,7 @@ from ..core.study_creation import CreationConflict, StudyCreation
 from ..core.plan_creation import PlanCreation, is_plan_created
 from ..core.plan_a05 import is_current as has_new_a05
 from science_modules.plan_stages_contract import is_current as has_new_intersection
-from ..tasks.manager import TaskManager
+from ..tasks.manager import AUTOMATIC_PIPELINE, TaskManager
 from .errors import ApiError, from_contract, not_found
 from .views import PREUPLOAD_PROFILES, Views
 from ..core.source_uploads import formats as upload_formats, template as upload_template, staging as upload_staging
@@ -119,6 +119,9 @@ class App:
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/system-pipeline/start", self.post_system_pipeline_start),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/system-pipeline/continue", self.post_system_pipeline_continue),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/system-pipeline/resume", self.post_current_pipeline_resume),
+            ("GET", rf"/api/v1/studies/{ID}/analysis-plan/automatic-pipeline", self.get_automatic_pipeline),
+            ("POST", rf"/api/v1/studies/{ID}/analysis-plan/automatic-pipeline", self.post_automatic_pipeline),
+            ("GET", rf"/api/v1/studies/{ID}/analysis-plan/automatic-pipeline/reports/(autorun_[0-9a-f]{{32}})/files/([0-9]+)", self.get_automatic_pipeline_report),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/a00-followup", self.post_a00_followup),
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/a03-input-review", self.get_a03_input_review),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/a03-input-review", self.post_a03_input_review),
@@ -686,6 +689,16 @@ class App:
         from .system_pipeline import info
         return info(self,req,study_id)
 
+    def get_automatic_pipeline(self, req, study_id):
+        """读取本次自动分析状态和分阶段记录。"""
+        from .automatic_pipeline import info
+        return info(self, req, study_id)
+
+    def get_automatic_pipeline_report(self, req, study_id, run_id, index):
+        """核验并下载本次自动分析已归档的报告。"""
+        from .automatic_pipeline import report_file
+        return report_file(self, req, study_id, run_id, index)
+
     def get_system_acquisition(self,req,study_id):
         """只读三库原件获取条件、实际失败和逐库恢复进度。"""
         from .system_acquisition import info
@@ -780,6 +793,11 @@ class App:
         """从计算工作台续接已有个性化结果。"""
         from .current_pipeline import resume
         return resume(self, req, study_id)
+
+    def post_automatic_pipeline(self, req, study_id):
+        """明确授权后将自动分析交给既有后台队列。"""
+        from .automatic_pipeline import start
+        return start(self, req, study_id)
 
     def post_plan_report(self,req,study_id):
         """明确提交实际同批双报告，不在HTTP生成文档。"""
@@ -1247,6 +1265,8 @@ class App:
         old = self.tasks._raw(task_id)
         if old and self.views._manifest(old["study_id"]).get("trashed"):
             raise ApiError(423, "TRASHED_READONLY", "研究在回收站中，不能重试任务；请先恢复")
+        if old and old['kind'] == AUTOMATIC_PIPELINE:
+            raise ApiError(409, 'GATE_BLOCKED', '请从本研究的自动分析入口重新核对当前输入后开始。')
         if (old and old["kind"] == "a06_pair_packages"
                 and json.loads(old.get("payload") or "{}").get("request_version") != "A06.drawing.on_demand.2"):
             raise ApiError(409, "GATE_BLOCKED", "旧批量整理已停止，请在A06页面重新选择需要的组合")

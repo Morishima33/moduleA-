@@ -102,7 +102,11 @@ def _execute(workflow,sid,body):
     for module,rid in parents.items():
         if module!='A00':
             run=workflow.run(m,rid)
-            require(run.get('execution_protocol')==execution.VERSION and run.get('batch_file')==batch_ref,'系统选择要求同批真实系统执行结果')
+            same = run.get('execution_protocol')==execution.VERSION and run.get('batch_file')==batch_ref
+            if not same and batch.get('automation_file'):
+                from .automatic_science import bound_parent
+                same = bound_parent(workflow, m, batch, module, rid)
+            require(same, '系统选择要求本批真实结果或本批明确绑定的已归档结果')
     binding={'batch_file':deepcopy(batch_ref),'plan_file':deepcopy(batch['plan_file']),'parent_runs':parents,
         'parent_files':{key:deepcopy(m['runs'][rid]) for key,rid in parents.items()},
         'parent_validation_records':execution.parent_records(workflow,m,parents),'selection_ref':None}

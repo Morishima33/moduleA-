@@ -16,7 +16,7 @@ const AnalysisPlanPreviewPage = lazy(() => import('./pages/AnalysisPlanPreviewPa
 const PlanStudyCreationPage = lazy(() => import('./pages/PlanStudyCreationPage'));
 const CreationSourceWorkspace = lazy(() => import('./components/CreationSourceWorkspace'));
 const PlanPocketPage = lazy(() => import('./pages/PlanPocketPage'));
-const SystemPipelinePage = lazy(() => import('./pages/SystemPipelinePage'));
+const AutomaticPipelinePage = lazy(() => import('./pages/AutomaticPipelinePage'));
 
 // 任务仍在进行的状态
 const ACTIVE = new Set(['queued', 'running']);
@@ -206,7 +206,7 @@ export default function App() {
       ) : route.page === 'creation-sources' && route.studyId ? (
         <CreationSourceWorkspace key={route.studyId} studyId={route.studyId} initialTarget={route.sourceSection??'disease'}/>
       ) : route.page === 'system-pipeline' && route.studyId ? (
-        <SystemPipelinePage key={route.studyId} studyId={route.studyId} />
+        <AutomaticPipelinePage key={route.studyId} studyId={route.studyId} />
       ) : route.page === 'plan-pockets' && route.studyId ? (
         <PlanPocketPage key={route.studyId} studyId={route.studyId} />
       ) : route.page === 'study' && route.studyId ? (

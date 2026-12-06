@@ -25,6 +25,8 @@ def dependencies(module, foundation_stage=None):
 
 def scientific_version(module,config):
     """新资格修订仍属PREP，显式列出科学版本，不修改旧人工协议。"""
+    if module=='A04' and config.get('version')=='A04.plan_network.4':
+        return True
     if module=='A04' and config.get('version')=='A04.plan_network.2':
         return config.get('identity_protocol')=='A04.plan_identity.1' and config.get('identity_scope_protocol')=='A04.plan_identity_scope.1'
     if module=='A05' and config.get('version')=='A05.plan_enrichment.2':
@@ -111,8 +113,14 @@ def read_batch(workflow,m,reference):
         and fingerprint(value['initial_binding'])==value['request']['expected_input_hash'],'系统执行原始输入指纹无效')
     stage=value.get('foundation_stage')
     require(stage in (None,'A01','A02'), '独立基础批次阶段无效')
+    auth_ref = value.get('automation_file')
+    if auth_ref:
+        from .automatic_pipeline import read_intent
+        intent = read_intent(workflow, m, auth_ref)
+        require(intent['plan_file'] == value['plan_file'] and intent['a00'] == plan['expected_a00'],
+                '系统批次与原自动执行授权不符')
     if stage:
-        require(plan['plan']['mode']=='personalized' and not value.get('identity_exception_file'),
+        require((auth_ref or plan['plan']['mode']=='personalized') and not value.get('identity_exception_file'),
                 '独立基础批次要求个性化方案和原规范来源')
     if stage=='A02':
         require(value['staging_file'] is None and not value.get('component_source_protocol')
@@ -140,7 +148,8 @@ def read_batch(workflow,m,reference):
     return value,plan
 
 
-def start(workflow,sid,body,*,preparation_protocol=None,enrichment_protocol=None,report_protocol=None,foundation_stage=None):
+def start(workflow,sid,body,*,preparation_protocol=None,enrichment_protocol=None,report_protocol=None,foundation_stage=None,
+          automation_file=None):
     """公开Workflow一次登记明确批次；不写人工reviews，不启动隐含科学计算。"""
     require(isinstance(body,dict) and set(body)==FIELDS,'系统批次请求字段错误，不接受通过标记、参数或路径覆盖')
     require(preparation_protocol in (None,'A06.system_preparation.2','A06.system_preparation.3'),'尚未接通该准备恢复协议')
@@ -151,6 +160,11 @@ def start(workflow,sid,body,*,preparation_protocol=None,enrichment_protocol=None
         '请填写执行人、依据并明确确认本批次')
     with write_lock(workflow.root):
         m=workflow.load(sid);home=workflow.location(sid)
+        if automation_file:
+            from .automatic_pipeline import read_intent
+            authorization = read_intent(workflow, m, automation_file)
+            require(authorization['a00'] == body['expected_a00'] and authorization['plan_id'] == body['expected_plan_id'],
+                    '自动执行授权与计算批次不一致')
         if foundation_stage:
             require(foundation_stage in ('A01','A02') and not m.get('current_analysis_plan_identity_exception'),
                     '独立阶段不接管有明确例外的既有批次')
@@ -159,13 +173,15 @@ def start(workflow,sid,body,*,preparation_protocol=None,enrichment_protocol=None
             if read_json(verified_file(home,ref))['request']['request_id']==body['request_id']:
                 previous,_=read_batch(workflow,m,ref)
                 expected = dict(body, expected_input_hash=previous['request']['expected_input_hash']) if foundation_stage else body
-                require(previous.get('foundation_stage')==foundation_stage and previous['request']==expected,'批次请求号已用于其他内容')
+                require(previous.get('foundation_stage')==foundation_stage and previous['request']==expected
+                        and previous.get('automation_file')==automation_file,'批次请求号已用于其他内容')
                 return dict(previous,file=deepcopy(ref),created=False)
         value=info(workflow,sid,foundation_stage=foundation_stage)
         require(value['enabled'],'系统批次条件未齐：'+'；'.join(value['blockers']))
         if foundation_stage:
             body=dict(body,expected_input_hash=value['expected_input_hash'])
-            require(workflow._analysis_plan_records(m)[-1]['plan']['mode']=='personalized','独立基础批次仅用于个性化方案')
+            require(automation_file or workflow._analysis_plan_records(m)[-1]['plan']['mode']=='personalized',
+                    '独立基础批次仅用于个性化方案')
         require(all(body[k]==value[k] for k in ('expected_a00','expected_plan_id','expected_input_hash')),'批次输入或方案已改变，请刷新')
         plan_ref=next(ref for ref in m['analysis_plan_records'] if read_json(verified_file(home,ref))['plan_id']==body['expected_plan_id'])
         from science_modules.a01.uploads import mapping_binding
@@ -179,6 +195,8 @@ def start(workflow,sid,body,*,preparation_protocol=None,enrichment_protocol=None
             if foundation_stage=='A02':
                 from . import system_disease_sources as disease_sources
                 require(disease_sources.resolve(workflow,m,record['initial_binding'])['schema_version']=='A02.system_source_reuse.2','独立疾病批次需要现代五库原候选')
+        if automation_file:
+            record['automation_file'] = deepcopy(automation_file)
         if preparation_protocol:record['preparation_protocol']=preparation_protocol
         if enrichment_protocol:record['enrichment_protocol']=enrichment_protocol
         if report_protocol:record['report_protocol']=report_protocol
@@ -252,6 +270,8 @@ def is_active(workflow,m,run):
         bound_batch,_=require_batch(workflow,m,run['batch_file'])
         require(set(run['parent_runs'])==dependencies(run['module_id'],bound_batch.get('foundation_stage'))
             and scientific_version(run['module_id'],run['config']), '系统执行科学版本或完整依赖错误')
+        if run['config'].get('version')=='A04.plan_network.4':
+            require(bound_batch.get('automation_file'), '自动 PPI 补查缺少一次执行授权')
         if run['config'].get('version') in ('A06.system_preparation.3','A06.system_qualification.3','A06.system_scoring.3'):
             require(bound_batch.get('preparation_protocol')=='A06.system_preparation.3','第三版来源缺少原批明确协议')
         if run['config'].get('version') in ('A06.system_preparation.2','A06.system_qualification.2','A06.system_scoring.2','A06.system_qualification_paths.1','A06.system_scoring_paths.1'):
@@ -329,6 +349,8 @@ def begin(workflow,m,module,inputs,config,reason,batch_ref,parents):
     batch,plan=require_batch(workflow,m,batch_ref)
     require(set(parents)==dependencies(module,batch.get('foundation_stage')) and scientific_version(module,config),
             '系统执行依赖或科学版本错误')
+    if config.get('version')=='A04.plan_network.4':
+        require(batch.get('automation_file'), '自动 PPI 补查缺少一次执行授权')
     require(inputs['analysis_plan_file']==batch['plan_file'] and inputs['analysis_plan_id']==plan['plan_id']
         and inputs['analysis_parameter_hash']==plan['plan']['parameter_hash'],'系统执行输入与批次绑定方案不一致')
     records=parent_records(workflow,m,parents);artifacts=[workflow.run(m,parents[key])['artifact_id'] for key in sorted(parents)]

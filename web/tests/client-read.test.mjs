@@ -72,3 +72,29 @@ test('令牌失效仍只更新一次并重试一次，独立POST不合并', asyn
   await api.createStudy({}); assert.equal(sessions, 2); assert.equal(posts, 2);
   await Promise.all([api.createStudy({}), api.createStudy({})]); assert.equal(posts, 4);
 });
+
+test('自动分析只读状态，明确开始只发送当前输入指纹', async () => {
+  const { api, loadSession } = await fresh();
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    if (url.endsWith('/session')) return response({ token: 'fixture-token' });
+    calls.push({ url, options });
+    return response(options.method === 'GET' ? { state: 'idle' } : { task: { state: 'queued' } });
+  };
+  await loadSession();
+  assert.equal((await api.automaticPipeline('study_A')).state, 'idle');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.method, 'GET');
+  assert.equal(calls[0].options.body, undefined);
+  await api.startAutomaticPipeline('study_A', 'expected-hash');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url, '/api/v1/studies/study_A/analysis-plan/automatic-pipeline');
+  assert.equal(calls[1].url, calls[0].url);
+  assert.equal(calls[1].options.method, 'POST');
+  assert.equal(calls[1].options.headers['X-ModuleA-Token'], 'fixture-token');
+  assert.deepEqual(JSON.parse(calls[1].options.body), { expected_input_hash: 'expected-hash' });
+  await api.automaticPipeline('study_A', 'A06');
+  assert.equal(calls[2].url, calls[0].url + '?stage=A06');
+  assert.equal(calls[2].options.method, 'GET');
+  assert.equal(calls[2].options.body, undefined);
+});

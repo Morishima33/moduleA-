@@ -70,6 +70,11 @@ def build(payload,destination,home,*,concise=False,draft=False):
     if not draft:
         from .plan_payload_v2 import validate
         validate(payload,home,require_figures=True);validate_receipts(payload,home)
+    return render(payload, destination, home, plan, concise=concise, draft=draft)
+
+
+def render(payload, destination, home, plan, *, concise=False, draft=False):
+    """用同一版式渲染调用方已校验的本批事实。"""
     document=Document();title='ModuleA 方剂与疾病分析报告'+(' 简略版' if concise else '')
     _configure(document,title);document.add_paragraph(title,style='Title')
     document.add_paragraph(payload['intake']['formula']+' 与 '+payload['intake']['disease'])

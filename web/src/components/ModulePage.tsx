@@ -51,7 +51,7 @@ import PlanStages from './PlanStages';
 import PlanSystemValidations from './PlanSystemValidations';
 import PlanReports from './PlanReports';
 import SystemExports from './SystemExports';
-import DisplayRevision from './DisplayRevision';
+import DisplayRevision, { DisplayRevisionResults } from './DisplayRevision';
 import SystemReceptorSelection from './SystemReceptorSelection';
 import FoundationEvidence from './FoundationEvidence';
 import SourceDiagnostics from './SourceDiagnostics';
@@ -97,8 +97,10 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
   const showIdentityProbes = identityToolsAvailable && app.session?.capabilities.component_identity_probes;
   const historicalDisease=m.module_id==='A02'&&!!sp.historical_disease_source;
   const readyStage = view.plan_stages?.stages.find(stage => stage.stage === m.module_id && stage.enabled);
-  const revisedDisplay = !view.historical && (!!view.display_revision?.current?.matches_input
-    || view.display_revision?.module_current?.module_id === m.module_id);
+  const revision = !view.historical ? view.display_revision : null;
+  const scopedRevision = revision?.module_current?.module_id === m.module_id ? revision.module_current : null;
+  const matchingRevision = revision?.current?.matches_input ? revision.current : scopedRevision?.record;
+  const revisedDisplay = !!matchingRevision;
   const revisedA05 = m.module_id === 'A05' && revisedDisplay;
   const style = stateStyle(st.code); // 状态配色
   const showBox = BOXED.has(st.code) || !!st.reason_zh; // 是否显示状态说明框
@@ -142,7 +144,6 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
         <ReceptorRescueAction key={view.run?.run_id||studyId} studyId={studyId}/>}
       {view.plan_system_validations&&<PlanSystemValidations key={JSON.stringify(view.plan_system_validations.items.map(row=>[row.request,row.current?.validation_id,row.enabled]))} studyId={studyId} info={view.plan_system_validations}/>}
       {view.plan_reports&&<PlanReports key={[view.plan_reports.expected_input_hash,view.plan_reports.expected_report_run_id].join(':')} studyId={studyId} info={view.plan_reports}/>}
-      {!view.historical && view.display_revision && <DisplayRevision key={`${view.display_revision.expected_input_hash}:${view.display_revision.current?.revision_id || ''}`} studyId={studyId} moduleId={m.module_id} info={view.display_revision} />}
       {view.system_exports&&<SystemExports key={view.system_exports.expected_input_hash} studyId={studyId} info={view.system_exports}/>}
       {m.module_id === 'A03' && !readyStage && !view.historical && view.plan_stages?.plan_mode === 'personalized' &&
         (!view.run || stIsStale(view)) && <IntersectionInputReview key={view.plan_stages.expected_input_hash}
@@ -156,7 +157,7 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
       {view.plan_a05&&<PlanA05 key={[view.plan_a05.expected_a00,view.plan_a05.expected_a03,view.plan_a05.expected_a05,view.plan_a05.expected_plan_id].join(':')} studyId={studyId} info={view.plan_a05}/>}
       {revisedA05 ? (view.plan_a05_display || sp.plan_enrichment) && <Collapse items={[{
         key: 'original-a05-display', label: '原始 A05 展示与旧版编辑（保留）', children: <div className="stack">
-          <Alert type="info" showIcon message="以下是原始归档展示和旧版编辑；当前图表与译名请查看上方同批展示修订。" />
+          <Alert type="info" showIcon message="当前图表与译名见结果区。" />
           {view.plan_a05_display && <PlanA05Display key={view.plan_a05_display.expected_input_hash} studyId={studyId} info={view.plan_a05_display} />}
           {sp.plan_enrichment && <PlanA05Results studyId={studyId} files={view.files} data={sp.plan_enrichment} />}
         </div>,
@@ -247,6 +248,8 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
       {!oldSelection && <FlowChain steps={view.flow} note={view.flow_note_zh} />}
 
       {/* 模块专属图 */}
+      {matchingRevision && <DisplayRevisionResults moduleId={m.module_id} matching={matchingRevision}
+        note={revision?.current?.matches_input ? undefined : scopedRevision?.note_zh} />}
       {sp.venn && <Venn data={sp.venn} />}
       {sp.component_top && sp.component_top.length > 0 && <ComponentTop items={sp.component_top} note={sp.component_top_note_zh} />}
       {sp.ppi_dual && (revisedDisplay ? <Collapse items={[{ key: 'original-ppi', label: '原始 A04 排名与网络（复核保留）', children:
@@ -280,6 +283,8 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
       {view.docking_candidates && m.module_id === 'A04' && <DockingCandidates studyId={studyId} moduleId={m.module_id} info={view.docking_candidates} />}
       {/* 窄屏时下游影响放在最后 */}
       {downstreamSlot}
+      {revision && <DisplayRevision key={`${revision.expected_input_hash}:${revision.current?.revision_id || ''}`}
+        studyId={studyId} info={revision} matching={matchingRevision} />}
     </div>
   );
 }

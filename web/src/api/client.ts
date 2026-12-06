@@ -146,6 +146,10 @@ export const api = {
   componentIdentityEvidence:(sid:string)=>request<import('./types').ComponentIdentityEvidence>('GET',`/studies/${sid}/analysis-plan/component-identity-evidence`),
   /** 统一批次只读及明确执行，沿用令牌与过期保护。 */
   systemPipeline: (sid:string)=>request<import('./types').SystemPipelineInfo>('GET',`/studies/${sid}/analysis-plan/system-pipeline`),
+  automaticPipeline: (sid: string, stage?: 'A06') =>
+    request<import('./types').AutomaticPipelineInfo>('GET', `/studies/${sid}/analysis-plan/automatic-pipeline${qs({ stage })}`),
+  startAutomaticPipeline: (sid: string, expected_input_hash: string) =>
+    request<{ task: Task; message_zh: string }>('POST', `/studies/${sid}/analysis-plan/automatic-pipeline`, { expected_input_hash }),
   systemAcquisition: (sid:string)=>request<import('./types').SystemAcquisitionInfo>('GET',`/studies/${sid}/analysis-plan/system-acquisition`),
   systemDiseaseAcquisition: (sid:string)=>request<import('./types').SystemDiseaseAcquisitionInfo>('GET',`/studies/${sid}/analysis-plan/disease-acquisition`),
   systemDiseaseManualSources:(sid:string)=>request<import('./types').SystemDiseaseManualSourcesInfo>('GET',`/studies/${sid}/analysis-plan/disease-manual-sources`),

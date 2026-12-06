@@ -57,7 +57,7 @@ export default function PlanStudyCreationPage() {
       if(call===sequence.current){
         app.bumpRefresh();
         if(sourceTarget)navigate({page:'creation-sources',studyId:result.study_id,sourceSection:sourceTarget});
-        else navigate({page:'study',studyId:result.study_id,moduleId:'A00'});
+        else navigate({page:'system-pipeline',studyId:result.study_id});
       }
     }catch(e){if(call===sequence.current){setError(errorText(e));setConfirmed(false);}}
     finally{submitting.current=false;if(call===sequence.current)setBusy(null);}

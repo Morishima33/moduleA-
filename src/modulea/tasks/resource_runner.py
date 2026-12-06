@@ -2,7 +2,7 @@
 import os
 import time
 from .compute_budget import ComputeBudget,disk_space
-from .manager import TaskManager,_now,_pid_alive
+from .manager import AUTOMATIC_PIPELINE, TaskManager,_now,_pid_alive
 from .process_tree import contain_current_worker
 
 # 仅保存已有明确决定、固定名单或元数据的轻任务不占科学计算位。
@@ -57,7 +57,9 @@ def run_with_budget(settings,task_id,runner):
         return runner(settings,task_id)
     except Exception as error:
         print(f'计算资源预检失败（{type(error).__name__}）：{error}',flush=True)
-        queued_update(manager,task_id,state='failed',finished_at=_now(),error_zh=f'计算资源预检失败：{error}；原任务未自动重跑，研究原件保留')
+        changed = queued_update(manager,task_id,state='failed',finished_at=_now(),error_zh=f'计算资源预检失败：{error}；研究原件保留')
+        if changed and task['kind'] == AUTOMATIC_PIPELINE:
+            manager.sync_automatic_failure(task_id)
         return 1
     finally:
         if lease:lease.close()

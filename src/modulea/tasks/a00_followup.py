@@ -140,10 +140,11 @@ def execute(workflow, sid, payload, *, progress, new_workflow=None):
     return 'A01、A02 已归档，请一并复核结果。'
 
 
-def execute_parallel(new_workflow, sid, payload, *, progress):
+def execute_parallel(new_workflow, sid, payload, *, progress, authorize=None, only=None):
     """每侧只等自己的资料，最终从 A03 复核输入。"""
     workflow = new_workflow()
-    current_approval(workflow, sid, payload)
+    check_approval = authorize or (lambda w: current_approval(w, sid, payload))
+    check_approval(workflow)
     with wait_for_parallel_publication():
         execution.ensure_parents(workflow, sid, {'A00':payload['run_id']})
 
@@ -151,12 +152,12 @@ def execute_parallel(new_workflow, sid, payload, *, progress):
         workflow = new_workflow()
         with wait_for_parallel_publication():
             def check():
-                return current_approval(workflow, sid, payload)[0]
+                return check_approval(workflow)[0]
 
             def request(prefix, fields, label):
                 request_id = prefix + '_' + fingerprint({'approval': payload, 'stage':stage, 'fields': fields})[:32]
                 return dict(fields, request_id=request_id, author=review['reviewer'], confirmed=True,
-                            note=f'依据 A00 通过记录 {review["review_id"]} 接续：{label}')
+                            note=review['basis'] + '。' + label if authorize else f'依据 A00 通过记录 {review["review_id"]} 接续：{label}')
 
             def acquire(core, method, prefix, label):
                 m = check()
@@ -169,15 +170,19 @@ def execute_parallel(new_workflow, sid, payload, *, progress):
                 _complete(method(sid, body, progress=lambda text:progress(stage+' · '+text)), label)
                 return body['request_id']
 
-            m, review = current_approval(workflow, sid, payload)
+            m, review = check_approval(workflow)
             rid = m['current'].get(stage)
+            refresh_disease = False
             if rid:
                 run = workflow.run(m, rid)
                 if stage == 'A01' or run['config'].get('version') in {
                         'A02.system_normalization.3','A02.system_normalization.6','A02.a03_input_review.1'}:
-                    require(run['inputs'].get('analysis_plan_id') == payload['plan_id'], '已有其他方案结果，请核对当前版本')
-                    system_pipeline.usable(workflow, m, rid)
-                    return stage + ' 已有本方案计算结果'
+                    same = run['inputs'].get('analysis_plan_id') == payload['plan_id'] and workflow.active(m, rid)
+                    if same or not authorize:
+                        require(same, '已有其他方案结果，请核对当前版本')
+                        system_pipeline.usable(workflow, m, rid)
+                        return stage + ' 已有本方案计算结果'
+                    refresh_disease = stage == 'A02' and run['config']['version'] == 'A02.a03_input_review.1'
 
             if stage == 'A01':
                 if not execution.source_for(workflow, m, payload['plan_id'])[0]:
@@ -186,7 +191,7 @@ def execute_parallel(new_workflow, sid, payload, *, progress):
                     require(binding['enabled'], '；'.join(binding['blockers']))
                     workflow.bind_analysis_plan_system_a01_sources(sid, request('systemsourcebindreq', binding['request'], '绑定方剂三库'))
             else:
-                if not rid:
+                if not rid or refresh_disease:
                     missing = {'GeneCards', 'OMIM'} - {row['database'] for row in manual.info(workflow, sid)['sources']}
                     require(not missing, '请先提供本研究原件：'+'、'.join(sorted(missing)))
                     aid = acquire(disease, workflow.acquire_analysis_plan_system_disease_sources, 'diseaseacqreq', '疾病五库')
@@ -198,12 +203,16 @@ def execute_parallel(new_workflow, sid, payload, *, progress):
             progress('计算 ' + stage)
             fields = {'expected_a00':payload['run_id'], 'expected_plan_id':payload['plan_id'], 'expected_input_hash':None}
             body = request('systembatchreq', fields, '独立计算 '+stage)
-            batch = execution.start(workflow, sid, body, foundation_stage=stage)
+            batch = execution.start(workflow, sid, body, foundation_stage=stage,
+                                    automation_file=review['automation_file'] if authorize else None)
             check()
             result = workflow.execute_analysis_plan_system_stage(sid, {'batch_id':batch['batch_id'], 'stage':stage,
                 'expected_current_run_id':batch['initial_binding']['current'].get(stage)})
             system_pipeline.usable(workflow, check(), result['run_id'])
             return stage + ' 已归档'
+
+    if only:
+        return branch(only)
 
     messages, failures = [], []
     with ThreadPoolExecutor(max_workers=2) as pool:

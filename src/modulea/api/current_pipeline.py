@@ -128,7 +128,32 @@ def next_step(w, sid, settings, active_task):
                    'expected_preparation_run_id': preparation['expected_preparation_run_id'], 'confirmed': True}
         return compute('A06_PREP', '开始结构与配体准备', '按已复核范围准备结构和配体，失败保留原因。',
                        'a06_plan_preparation_ui', payload, 'planprep')
+    prep_version = (preparation.get('current') or {}).get('version')
+    if prep_version in ('A06.plan_preparation.2', 'A06.plan_preparation.3'):
+        from ..core import reference_preparation
+
+        reference = reference_preparation.info_v2(w, sid)
+        if not reference['enabled']:
+            return step('review', 'A06_PREP', '核对共晶参考', '打开对接准备页，在「共晶参考证据核查」保存本批选择。')
+        payload = {key: reference[key] for key in ('expected_input_id', 'expected_preparation_run_id')}
+        payload.update(expected_review_id=reference['reviews'][-1]['review_id'], confirmed=True)
+        return compute('A06_PREP', '核验参考准备', '使用已保存的共晶参考证据，复用本批结构和配体。',
+                       'a06_plan_reference_qualification_v2', payload, 'refprep')
+    if prep_version == 'A06.plan_reference_preparation.2':
+        ready = w.analysis_plan_a06_reviewable_info(sid)
+        if ready['enabled']:
+            payload = {'expected_preparation_run_id': ready['current_run_id'],
+                       'expected_input_id': ready['expected_input_id'], 'confirmed': True}
+            return compute('A06_PREP', '复验准备证据', '后台核验已保存的准备资料，完成后可复核。',
+                           'a06_plan_reviewable_preparation', payload, 'reviewprep')
+        from science_modules.a07 import staged_report_facts
+
+        if staged_report_facts.supports(w, m) and staged_report_facts.preparation_has_no_pairs(w, m):
+            return report()
+        return step('waiting', 'A06_PREP', '准备暂不能复核', ready['reason_zh'])
     if not approved('A06_PREP'):
+        if prep_version != 'A06.plan_reviewable_preparation.1':
+            return step('waiting', 'A06_PREP', '准备暂不能复核', '请在对接准备页查看当前版本和具体原因。')
         return step('review', 'A06_PREP', '核对准备证据', '确认位点、参考配体和异常项后，完成准备复核。')
     if effective('A06') and w.result(m, current['A06'])['outcome'] == 'success':
         if not approved('A06'):
@@ -165,7 +190,11 @@ def resume(app, req, sid):
     if kind is None:
         raise ApiError(409, 'GATE_BLOCKED', action['detail_zh'])
     if prefix:
-        operator_field = 'operator' if kind == 'a06_plan_scoring' else 'author'
+        operator_field = {
+            'a06_plan_scoring': 'operator',
+            'a06_plan_reference_qualification_v2': 'reviewer',
+            'a06_plan_reviewable_preparation': 'reviewer',
+        }.get(kind, 'author')
         payload.update(request_id=new_id(prefix), note='按网页明确续做，使用本研究已保存的方案与复核结果。')
         payload[operator_field] = '计算工作台'
     if kind == 'plan_report':

@@ -298,6 +298,38 @@ class SystemDiseasePublicationTests(unittest.TestCase):
         self.assertEqual(len([r for r in history if r['event']=='stage' and r['state']=='not_applicable']),8)
         self.assertFalse(self.w.approved(m,result['report_run_id']))
 
+    def test_automatic_pipeline_from_unreviewed_registration_publishes_two_reports(self):
+        from modulea.core import automatic_pipeline
+        from science_modules.a04 import plan_flow as network
+
+        self.fresh_disease_sources(symbol='B')
+        self.publish()
+        self.prepare_a01()
+        before = self.w.load(self.sid)
+        ticket = automatic_pipeline.info(self.w, self.sid)['expected_input_hash']
+        intent = automatic_pipeline.start(self.w, self.sid, ticket)
+        self.assertEqual(automatic_pipeline.start(self.w, self.sid, ticket), intent)
+        with patch.object(network, 'request', side_effect=AssertionError('空交集不查询 STRING')):
+            value = automatic_pipeline.execute(self.w, self.sid, intent['run_id'])
+        after = self.w.load(self.sid)
+        self.assertEqual(value['state'], 'complete', value['stages'])
+        self.assertEqual(after['reviews'], before['reviews'])
+        self.assertEqual(value['stages']['A03']['counts']['交集靶点数'], 0)
+        self.assertEqual(value['stages']['A04']['state'], 'not_applicable')
+        for index, name in enumerate(('主报告.docx', '简略版.docx')):
+            file, record = automatic_pipeline.report_file(self.w, self.sid, intent['run_id'], index)
+            self.assertEqual(file.name, name)
+            self.assertEqual(file.stat().st_size, record['bytes'])
+        self.assertEqual(automatic_pipeline.execute(self.w, self.sid, intent['run_id']), value)
+        from storage import write_json
+        checkpoint = automatic_pipeline._folder(self.w, self.sid, intent['run_id']) / 'progress.json'
+        interrupted = dict(value, state='running')
+        interrupted.pop('report')
+        write_json(checkpoint, interrupted, replace=True)
+        with patch('modulea.core.automatic_science.Stages', side_effect=AssertionError('双报告发布后不重复计算')):
+            recovered = automatic_pipeline.execute(self.w, self.sid, intent['run_id'])
+        self.assertEqual(recovered['report'], value['report'])
+
     def test_existing_explicit_scope_decisions_survive_new_candidate_publication(self):
         from disease import run_disease
         from storage import read_json

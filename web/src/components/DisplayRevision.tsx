@@ -3,7 +3,7 @@ import { Alert, Button, Checkbox, Collapse, Input, Table } from 'antd';
 import { useEffect, useId, useRef, useState } from 'react';
 import type {
   DisplayRevisionDownload, DisplayRevisionFigure, DisplayRevisionHistory,
-  DisplayRevisionInfo, DisplayRevisionTable,
+  DisplayRevisionInfo, DisplayRevisionRecord, DisplayRevisionTable,
 } from '../api/types';
 import { api, apiUrl, ApiError, errorText } from '../api/client';
 import { useApp } from '../lib/appContext';
@@ -131,26 +131,17 @@ function RevisionForm({ studyId, info }: { studyId: string; info: DisplayRevisio
   </form>;
 }
 
-/** 按本模块选择展示类别，所有数量、成员、译名及资格均直接采用服务端事实。 */
-export default function DisplayRevision({ studyId, moduleId, info }: { studyId: string; moduleId: string; info: DisplayRevisionInfo }) {
-  const scoped = info.module_current?.module_id === moduleId ? info.module_current : null;
-  if (!info.supported && !scoped) return null;
-  const current = info.current;
-  const matching = current?.matches_input ? current : scoped?.record || null;
-  const figures = matching?.figures.filter(figure => moduleId === 'A07' || figure.module_id === moduleId) || [];
-  const tables = matching?.tables.filter(table => moduleId === 'A07' || table.module_id === moduleId) || [];
+/** 已归档的同批图表和交付提示直接放在模块结果区。 */
+export function DisplayRevisionResults({ moduleId, matching, note }: {
+  moduleId: string; matching: DisplayRevisionRecord; note?: string;
+}) {
+  const figures = matching.figures.filter(figure => moduleId === 'A07' || figure.module_id === moduleId);
+  const tables = matching.tables.filter(table => moduleId === 'A07' || table.module_id === moduleId);
   const primaryFigures = figures.filter(figure => figure.role !== 'full_network_overview');
   const overviewFigures = figures.filter(figure => figure.role === 'full_network_overview');
-  const history = info.history.filter(revision => revision.revision_id !== current?.revision_id);
-  return <section id="display-revision" className="card stack display-revision" aria-label="同批图表与译名">
-    <div>
-      <h2>同批图表与译名</h2>
-      <p>另存本批图表、双语术语表和核译依据；原始统计、评分和历史附件可追溯。展示修订不代表科研复核通过。</p>
-    </div>
-    {current && !matching && <Alert type="warning" showIcon message="有展示修订对应历史来源，本页继续显示当前原始结果。"
-      description="请先核对当前资料和阻断说明，再更新图表与译名。" />}
-    {scoped && !current?.matches_input && <Alert type="info" showIcon message="沿用本模块已登记图表" description={scoped.note_zh} />}
-    {matching && <>
+  return <section className="card stack display-revision" aria-label="本批图表与译名">
+      <h2>本批图表与译名</h2>
+      {note && <Alert type="info" showIcon message="沿用本模块已登记图表" description={note} />}
       <p className="small muted">修订保存于 {fmtTime(matching.created_at)}</p>
       <dl className="display-revision-counts">{matching.counts.map((count, index) => <div key={`${count.label_zh}:${index}`}>
         <dt>{count.label_zh}</dt><dd>{count.text}</dd>
@@ -162,16 +153,27 @@ export default function DisplayRevision({ studyId, moduleId, info }: { studyId: 
       {overviewFigures.length > 0 && <Collapse items={[{ key: 'overview', label: '全网概览（与Degree第二轮主图分开）', children:
         <div className="stack">{overviewFigures.map(figure => <RevisionFigure key={`${matching.revision_id}:${figure.key}`} figure={figure} />)}</div> }]} />}
       {tables.map(table => <RevisionTable key={`${matching.revision_id}:${table.key}`} table={table} />)}
-      <Collapse items={[{ key: 'archive', label: '完整附件、核译依据与本批来源', children: <RevisionArchive revision={matching} /> }]} />
-    </>}
-    {!info.enabled && info.blockers.length > 0 && <Alert type="info" showIcon message="当前不能更新展示"
-      description={<ul>{info.blockers.map((blocker, index) => <li key={index}>{blocker}</li>)}</ul>} />}
-    <details className="display-revision-action" open={!current}>
-      <summary>更新图表与译名</summary>
-      <RevisionForm key={info.expected_input_hash || 'no-source'} studyId={studyId} info={info} />
-    </details>
-    {(current && !matching || history.length > 0) && <Collapse items={[{ key: 'history', label: '历史展示修订（保留）', children:
-      <div className="stack">{current && !matching && <RevisionArchive revision={current} />}
-        {history.map(revision => <RevisionArchive key={revision.revision_id} revision={revision} />)}</div> }]} />}
   </section>;
+}
+
+/** 更新和归档入口位于页尾，进入页面时只显示折叠标题。 */
+export default function DisplayRevision({ studyId, info, matching }: {
+  studyId: string; info: DisplayRevisionInfo; matching?: DisplayRevisionRecord | null;
+}) {
+  if (!info.supported && !matching) return null;
+  const { current } = info;
+  const history = info.history.filter(revision => revision.revision_id !== current?.revision_id);
+  return <details id="display-revision" className="card display-revision display-revision-action">
+    <summary>同批图表与译名（可选更新）</summary>
+    <div className="stack" style={{ marginTop: 12 }}>
+      {current && !matching && <Alert type="info" showIcon message="已有修订属于历史版本，可在下方查看。" />}
+      {!info.enabled && info.blockers.length > 0 && <Alert type="info" showIcon message="当前不能更新图表与译名"
+        description={<ul>{info.blockers.map((blocker, index) => <li key={index}>{blocker}</li>)}</ul>} />}
+      <RevisionForm key={info.expected_input_hash || 'no-source'} studyId={studyId} info={info} />
+      {matching && <Collapse items={[{ key: 'archive', label: '完整附件、核译依据与本批来源', children: <RevisionArchive revision={matching} /> }]} />}
+      {(current && !matching || history.length > 0) && <Collapse items={[{ key: 'history', label: '历史图表与译名', children:
+        <div className="stack">{current && !matching && <RevisionArchive revision={current} />}
+          {history.map(revision => <RevisionArchive key={revision.revision_id} revision={revision} />)}</div> }]} />}
+    </div>
+  </details>;
 }

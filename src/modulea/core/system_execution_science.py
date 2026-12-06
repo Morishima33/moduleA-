@@ -61,13 +61,19 @@ def a04(workflow,m,batch,plan,batch_ref):
     def evidence(name,value):
         """成功响应立即归档，后续请求失败仍保留。"""
         write_json(folder/(name+'.json'),value)
-    targets=workflow.result(m,a03)['tables']['intersection_targets'];source=science.fetch(targets,plan['plan'],evidence=evidence)
-    path=folder/'source.json';write_json(path,source);ref=file_record(home,path,'ppi_source')
+    parent=workflow.result(m,a03)
+    targets=parent['tables']['intersection_targets'];source=science.fetch(targets,plan['plan'],evidence=evidence)
     summary,tables=science.evaluate(targets,source,plan['plan']);summary['analysis_plan_id']=plan['plan_id']
+    version='A04.plan_network.1'
+    if batch.get('automation_file') and tables.get('identity_issues'):
+        from science_modules.a04 import automatic_identity
+        summary,tables,source=automatic_identity.compute(home,parent,summary,tables,source,plan)
+        version=automatic_identity.VERSION
+    path=folder/'source.json';write_json(path,source);ref=file_record(home,path,'ppi_source')
     inputs={'study_id':sid,'bound_a00':batch['request']['expected_a00'],'parent_result':deepcopy(m['runs'][a03]['result_file']),
         'source_file':ref,'analysis_plan_id':plan['plan_id'],'analysis_plan_file':deepcopy(batch['plan_file']),
         'analysis_parameter_hash':plan['plan']['parameter_hash']}
-    config={'version':'A04.plan_network.1','string_version':'12.0','required_score':int(round(plan['plan']['parameters']['a04.required_score']*1000)),
+    config={'version':version,'string_version':'12.0','required_score':int(round(plan['plan']['parameters']['a04.required_score']*1000)),
         'network_type':'functional','add_nodes':0,'analysis_plan_id':plan['plan_id'],'analysis_parameter_hash':plan['plan']['parameter_hash']}
     return inputs,config,summary,tables,['PPI按原固定规则和本批实际系统依赖计算，不表示人工批准。'],[
         batch['plan_file'],ref,inputs['parent_result'],file_record(home,folder/'request.json','system_stage_acquisition')],{

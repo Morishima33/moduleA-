@@ -78,12 +78,26 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:
             server.server_close()
             raise
+        from threading import Event, Thread
+        shutdown_recovery = Event()
+
+        def recover_authorized_analysis():
+            """服务重启接续原授权。等待原排队宽限后再扫一次，不由页面访问触发。"""
+            try:
+                app.tasks.resume_interrupted_automation()
+                if not shutdown_recovery.wait(31):
+                    app.tasks.resume_interrupted_automation()
+            except (OSError, ValueError) as error:
+                print(f'自动分析恢复检查失败：{error}', file=sys.stderr, flush=True)
+
+        Thread(target=recover_authorized_analysis, daemon=True, name='modulea-automatic-recovery').start()
         try:
             if not args.no_browser:webbrowser.open(address)
             server.serve_forever()
         except KeyboardInterrupt:
             print("工作台已停止；已保存的研究资料仍在 studies 目录。", flush=True)
         finally:
+            shutdown_recovery.set()
             server.server_close()
             clear_service(settings,server.server_port,app.service_identity.instance_id)
         return 0

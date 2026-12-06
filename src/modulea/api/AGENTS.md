@@ -1,5 +1,13 @@
 # api/ — 本机 JSON 接口契约（前端与后端的唯一约定）
 
+## 自动分析工作台
+
+GET `/studies/{sid}/analysis-plan/automatic-pipeline` 返回病例标题、当前状态、阶段记录和已登记报告链接。读取只查询本研究归档和后台任务索引，不排队、不重试和不触发计算。POST 同路径只接受 `expected_input_hash`，按已保存方案登记并启动一次自动分析，返回 `task` 和 `message_zh`。
+
+GET 可带单值 `stage=A06`，仅在查看该阶段时读取当前同批矩阵预览。重复 POST 不会为同一明确授权另建任务。
+
+GET `/studies/{sid}/analysis-plan/automatic-pipeline/reports/{run_id}/files/{index}` 只下载该研究已登记的主报告或简略版，并对 HTTP 实际返回的字节核验长度和 SHA-256。任务中断由服务启动恢复，明确取消后只可从当前研究的自动分析入口重新明确启动。
+
 ## 计算工作台继续当前个性化研究
 
 GET `/studies/{sid}/analysis-plan/system-pipeline` 的 `current_action` 为空时沿用原批次入口。已进入分阶段计算的个性化研究返回当前动作；早期统一任务失败后已有分阶段交集时，按当前交集继续。动作含 `kind`（`task`、`review`、`waiting`、`busy`）、`module_id`、`title_zh`、`detail_zh`、`expected_input_hash`，活动任务另含 `task_id`。读取不排队、不生成科学结果。

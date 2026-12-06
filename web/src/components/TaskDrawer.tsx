@@ -140,7 +140,8 @@ export default function TaskDrawer({ open, focusTaskId, onClose, studyId, onTask
 function TaskCard({ task, showLog, observe, onToggleLog, onCancel, onRetry }: { task: Task; showLog: boolean; observe:boolean; onToggleLog: () => void; onCancel: () => void; onRetry: () => void }) {
   const color = taskColor(task.state); // 状态配色
   const active = ACTIVE.has(task.state); // 是否进行中
-  const canRetry = ['failed', 'cancelled', 'interrupted'].includes(task.state); // 失败/取消/中断可重试
+  // 自动分析在工作台读取当前资料后重新开始，沿用已完成结果。
+  const canRetry = task.kind !== 'plan_automatic_pipeline' && ['failed', 'cancelled', 'interrupted'].includes(task.state);
   return (
     <div style={{ border: '1px solid #DCE1E5', borderRadius: 10, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>

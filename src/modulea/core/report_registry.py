@@ -2,8 +2,9 @@
 from copy import deepcopy
 from contracts import require
 from . import plan_reports as original, plan_reports_v2 as revised, plan_reports_v3 as rescue
+from . import staged_plan_report as staged
 
-PROTOCOLS = (original, revised, rescue)
+PROTOCOLS = (original, revised, rescue, staged)
 
 
 def current(workflow, manifest):
@@ -13,6 +14,8 @@ def current(workflow, manifest):
         if rid and workflow.run(manifest, rid)['config'].get('version') in (
                 'A06.system_rescue.1', 'A06.system_rescue.2', rescue.VERSION):
             return rescue
+    if staged.facts.supports(workflow, manifest):
+        return staged
     for module in ('A06_PREP', 'A07'):
         rid = manifest['current'].get(module)
         if rid and workflow.run(manifest, rid)['config'].get('version') in (
@@ -57,9 +60,11 @@ def queued_payload(workflow, sid, body):
 def publish_queued(workflow, sid, payload):
     """旧任务原样执行；新任务保持排队时协议并由生产发布器重核全部输入。"""
     if isinstance(payload, dict) and 'report_protocol' in payload:
-        require(set(payload) == {'report_protocol', 'request'} and payload['report_protocol'] in (revised.VERSION, rescue.VERSION),
+        require(set(payload) == {'report_protocol', 'request'} and payload['report_protocol'] in (revised.VERSION, rescue.VERSION, staged.VERSION),
                 '报告后台任务协议或请求字段不同')
         if payload['report_protocol'] == rescue.VERSION:
             return workflow.publish_analysis_plan_rescue_report(sid, payload['request'])
+        if payload['report_protocol'] == staged.VERSION:
+            return staged.publish(workflow, sid, payload['request'])
         return workflow.publish_analysis_plan_report_revision(sid, payload['request'])
     return workflow.publish_analysis_plan_report(sid, payload)

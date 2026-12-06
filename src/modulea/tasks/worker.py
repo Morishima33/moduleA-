@@ -15,7 +15,7 @@ import traceback
 
 from ..config import Settings
 from ..core.kernel import full_workflow
-from .manager import TaskManager
+from .manager import AUTOMATIC_PIPELINE, TaskManager
 
 
 
@@ -622,6 +622,8 @@ def run_plan_report(settings,task,manager):
 HANDLERS['plan_report']=run_plan_report
 from .system_pipeline import run as run_system_pipeline
 HANDLERS['plan_system_pipeline']=run_system_pipeline
+from .automatic_pipeline import run as run_automatic_pipeline
+HANDLERS[AUTOMATIC_PIPELINE] = run_automatic_pipeline
 from .a00_followup import run as run_a00_followup
 HANDLERS['plan_a00_followup']=run_a00_followup
 from .a03_followup import run as run_a03_followup
@@ -885,8 +887,12 @@ def run_task(settings: Settings, task_id: str) -> int:
         traceback.print_exc()
         manager.finish(task_id, "failed",
                        error_zh=f"后台计算所用的 Python 缺少科学依赖 {error.name}；请在 config/local.toml 的 science_python 指定已安装科学依赖的解释器后重试。已有结果未受影响。")
+        if task['kind'] == AUTOMATIC_PIPELINE:
+            manager.sync_automatic_failure(task_id)
         return 1
     except Exception as error:  # 任务失败要如实记录，不伪装成空结果
         traceback.print_exc()
         manager.finish(task_id, "failed", error_zh=f"{type(error).__name__}: {error}")
+        if task['kind'] == AUTOMATIC_PIPELINE:
+            manager.sync_automatic_failure(task_id)
         return 1
