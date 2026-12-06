@@ -17,7 +17,7 @@ const columns = [
 
 // 空交集保留为空，不降低阈值晋升其他基因。
 function GeneTable({ rows }: { rows: DockingCandidateRow[] }) {
-  return <Table rowKey="target_id" size="small" className="ppi-reference-table" columns={columns} dataSource={rows} pagination={false} scroll={{ x: 650 }} locale={{ emptyText: '本组没有候选；不降低阈值补足。' }} />;
+  return <Table rowKey="target_id" size="small" className="ppi-reference-table" columns={columns} dataSource={rows} pagination={false} scroll={{ x: 650 }} locale={{ emptyText: '本组没有候选，不降低阈值补足。' }} />;
 }
 
 // 生成按钮仅整理已批准A04，不触发结构准备或真实对接。
@@ -41,20 +41,20 @@ export default function DockingCandidates({ studyId, moduleId, info }: { studyId
   }
   return <section className="card" id="a06-candidate-groups">
     <h2>{intersectionOnly ? 'Degree第二轮前十与BC＋CC第二轮前十五交集基因表（A组）' : 'A06 对接候选：两个梯队'}</h2>
-    <p className="small muted">A组取两分支第二轮前十／前十五交集；B组取Degree第二轮前十五，重复优先A。边界并列全部保留。</p>
+    <p className="small muted">A 组取两分支第二轮前十/前十五的交集；B 组取 Degree 第二轮前十五，重复项优先 A。并列项全部保留。</p>
     {data ? <>
-      {!intersectionOnly && <h3>第一梯队：候选证据级别 A（项目约定）</h3>}
+      {!intersectionOnly && <h3>第一梯队：候选级别 A（项目约定）</h3>}
       <p>A组 {data.counts.a} 个{!intersectionOnly && (' · B组 ' + data.counts.b + ' 个')}</p>
       <GeneTable rows={data.group_a} />
-      {!intersectionOnly && <><h3>第二梯队：候选证据级别 B（项目约定）</h3><p className="small muted">Degree第二轮前十五含边界并列共 {data.counts.degree_top15} 个；已归A组者优先A，不重复列入B。</p><GeneTable rows={data.group_b} /></>}
+      {!intersectionOnly && <><h3>第二梯队：候选级别 B（项目约定）</h3><p className="small muted">Degree第二轮前十五含边界并列共 {data.counts.degree_top15} 个；已归A组者优先A，不重复列入B。</p><GeneTable rows={data.group_b} /></>}
       <p className="small muted">{data.note_zh}</p>
       <Button size="small" href={'/api/v1/studies/' + studyId + '/docking_candidates/' + data.group_id}>下载两梯队完整名单</Button>
-    </> : <Alert type="info" message="两梯队名单尚未生成；请使用下方按钮。" />}
+    </> : <Alert type="info" message="两梯队名单尚未生成，请用下方按钮生成。" />}
     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
       <Button type={data ? 'default' : 'primary'} disabled={!info.enabled} loading={busy} onClick={generate}>{data ? '更新候选分组（保留历史）' : '生成候选分组'}</Button>
       {!intersectionOnly && <Button href={hrefFor({ page: 'study', studyId, moduleId: 'A03_SELECT' })}>前往对接成分核查</Button>}
     </div>
     {!info.enabled && <p className="small muted">{info.disabled_reason_zh}</p>}
-    {!intersectionOnly && <Alert style={{ marginTop: 12 }} type="info" message={info.preparation_note_zh} description="当前为候选与微调准备阶段，真实分子对接未启动。A/B分组与受体结构质控分别记录。" />}
+    {!intersectionOnly && <Alert style={{ marginTop: 12 }} type="info" message={info.preparation_note_zh} description="当前是候选和准备阶段，尚未启动对接。A/B 分组与受体结构质控分别记录。" />}
   </section>;
 }

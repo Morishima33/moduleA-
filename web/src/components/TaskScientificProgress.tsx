@@ -27,7 +27,7 @@ export default function TaskScientificProgress({taskId,active}:{taskId:string;ac
   if(error)return <Alert type="error" showIcon message="科学进度暂不可核验" description={error}/>;
   if(!value?.supported)return null;
   if(!value.available)return <p className="small muted">{value.message_zh}</p>;
-  return <section aria-label="分别核验的科学进度" className="stack" style={{gap:8}}>
+  return <section aria-label="可分别核对的科学进度" className="stack" style={{gap:8}}>
     {([['准备',value.preparation],['组合评分',value.pairs],['区域执行',value.regions]] as const).map(([label,row])=>row&&
       <div key={label} style={{border:'1px solid #DCE1E5',borderRadius:6,padding:8}}>
         <strong>{label}：已登记{row.completed} / {row.total??'总数未固定'}</strong>

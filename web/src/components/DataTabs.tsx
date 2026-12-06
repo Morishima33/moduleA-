@@ -161,7 +161,7 @@ function TableViewer({ studyId, moduleId, runId, table, onClose }: { studyId: st
           {/* 搜索框 */}
           <Input.Search
             allowClear
-            placeholder="在全部行中搜索（任意列包含该文字）"
+            placeholder="搜索全部行（任意列含该文字）"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onSearch={(v) => { setPage(1); setQ(v.trim()); }}

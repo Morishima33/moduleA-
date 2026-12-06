@@ -16,7 +16,7 @@ export default function DiseaseWorkflowGuide({ studyId, info, scopeDirty }: {stu
     element?.scrollIntoView({behavior: 'smooth', block: 'center'});
   }
   return <section className="card" id="disease-workflow-guide">
-    <h2 style={{marginTop: 0}}>A02操作顺序</h2>
+    <h2 style={{marginTop: 0}}>A02 操作顺序</h2>
     <Space wrap style={{marginBottom: 12}}>{steps.map(([label, target], index) => <Button key={target} type={(scopeDirty ? 2 : info.current_step) === index + 1 ? 'primary' : 'default'} onClick={() => locate(target)}>{index + 1}. {label}</Button>)}</Space>
     <Alert showIcon type={scopeDirty ? 'warning' : 'info'} message={scopeDirty ? '范围修改尚未保存，请先保存第2步' : `当前：第${info.current_step}步 · ${steps[info.current_step - 1][0]}`} description={<>
       <p style={{margin: 0}}>{scopeDirty ? '当前身份预览对应已保存的范围。保存修改后，再重新核查身份。' : info.note_zh}</p>

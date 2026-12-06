@@ -65,7 +65,7 @@ export function purposeShort(p: string | null | undefined): string {
 
 /** 运行结果的中文 */
 export function outcomeZh(o: string | null | undefined): string {
-  return ({ success: '成功', empty: '有效空结果', failed: '失败', partial: '部分完成' } as Record<string, string>)[o || ''] || '—';
+  return ({ success: '成功', empty: '已完成，0 条', failed: '失败', partial: '部分完成' } as Record<string, string>)[o || ''] || '—';
 }
 
 /** 参数来源的中文 */

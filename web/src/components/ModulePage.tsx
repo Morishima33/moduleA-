@@ -157,8 +157,8 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
       {view.plan_selection_ui&&<PlanSelection key={view.plan_selection_ui.input_hash} studyId={studyId} info={view.plan_selection_ui}/>}
       {view.plan_a05&&<PlanA05 key={[view.plan_a05.expected_a00,view.plan_a05.expected_a03,view.plan_a05.expected_a05,view.plan_a05.expected_plan_id].join(':')} studyId={studyId} info={view.plan_a05}/>}
       {revisedA05 ? (view.plan_a05_display || sp.plan_enrichment) && <Collapse items={[{
-        key: 'original-a05-display', label: '原始A05展示与旧版编辑（保留）', children: <div className="stack">
-          <Alert type="info" showIcon message="以下为原始归档展示与旧版编辑，当前图表与译名请查看上方同批展示修订。" />
+        key: 'original-a05-display', label: '原始 A05 展示与旧版编辑（保留）', children: <div className="stack">
+          <Alert type="info" showIcon message="以下是原始归档展示和旧版编辑；当前图表与译名请查看上方同批展示修订。" />
           {view.plan_a05_display && <PlanA05Display key={view.plan_a05_display.expected_input_hash} studyId={studyId} info={view.plan_a05_display} />}
           {sp.plan_enrichment && <PlanA05Results studyId={studyId} files={view.files} data={sp.plan_enrichment} />}
         </div>,
@@ -167,7 +167,7 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
         {sp.plan_enrichment && <PlanA05Results studyId={studyId} files={view.files} data={sp.plan_enrichment} />}
       </>}
       {systemA01 && <div className="small muted" id="system-a01-source-status">{sp.system_component_publication!.message_zh}</div>}
-      {historicalDisease&&<section className="card" id="historical-a02-source-status"><h2>本版历史来源限制</h2><p>{sp.historical_disease_source!.message_zh}</p><Button href={hrefFor({page:'system-pipeline',studyId})}>核对历史来源与统一接续条件</Button></section>}
+      {historicalDisease&&<section className="card" id="historical-a02-source-status"><h2>本版历史来源限制</h2><p>{sp.historical_disease_source!.message_zh}</p><Button href={hrefFor({page:'system-pipeline',studyId})}>核对历史来源与执行条件</Button></section>}
       {view.plan_a01&&!systemA01&&<PlanA01 key={[view.plan_a01.expected_a00,view.plan_a01.expected_a01,view.plan_a01.expected_plan_id,view.plan_a01.expected_staging].join(':')} studyId={studyId} info={view.plan_a01}/>}
       {m.module_id === 'A06_PREP' && view.reference_qualification && <ReferenceQualification studyId={studyId} info={view.reference_qualification} packet={view.review_packet} gate={view.review_gate} />}
       {m.module_id === 'A06_PREP' && view.reviewable_preparation && <ReviewablePreparation key={view.reviewable_preparation.current_run_id} studyId={studyId} info={view.reviewable_preparation} />}
@@ -175,15 +175,15 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
       {m.module_id === 'A06_PREP' && !view.historical && preparationEvidenceAvailable && <ReferencePreparationBinding studyId={studyId} />}
       {m.module_id === 'A06_PREP' && view.scoring_readiness && <ScoringReadiness studyId={studyId} info={view.scoring_readiness} />}
       {view.plan_scoring && <PlanScoring key={`${view.plan_scoring.expected_preparation_run_id}-${view.plan_scoring.current_run_id}`} studyId={studyId} moduleId={m.module_id} info={view.plan_scoring} />}
-      {m.module_id === 'A07' && <div id="module-report-downloads"><ReportSummary special={sp} studyId={studyId} downloadsOnly />{!sp.report_files?.length && <Alert type="info" message="本版报告尚未生成，请先查看当前模块状态与输入条件。"/>}</div>}
+      {m.module_id === 'A07' && <div id="module-report-downloads"><ReportSummary special={sp} studyId={studyId} downloadsOnly />{!sp.report_files?.length && <Alert type="info" message="本版报告尚未生成，请查看模块状态和输入条件。"/>}</div>}
       {view.disease_workflow && <DiseaseWorkflowGuide studyId={studyId} info={view.disease_workflow} scopeDirty={scopeDirty} />}
       {view.input_audit && <InputAudit studyId={studyId} moduleId={m.module_id} info={view.input_audit} archived={oldIntersection}/>}
       {view.compound_selection && <div id="module-compound-selection"><CompoundSelection studyId={studyId} info={view.compound_selection} review={view.docking_review}/></div>}
       {/* 对接人工关口紧接标题，先核对方案，再阅读矩阵。 */}
       {view.trial_handoff && <div className="card" style={{border:'2px solid #0F5E6E',marginBottom:12}}>
-        <strong>当前A06复核：225组合扩展试算结果</strong><p>{view.trial_handoff.note_zh}</p>
+        <strong>当前 A06 复核：225 个组合的扩展试算结果</strong><p>{view.trial_handoff.note_zh}</p>
         {m.module_id === 'A06' ? <Button type="primary" onClick={() => document.getElementById('module-review-panel')?.scrollIntoView({behavior:'smooth',block:'start'})}>定位正式复核按钮</Button> :
-          <Button type="primary" href={view.trial_handoff.review_url}>前往A06结果复核</Button>}
+          <Button type="primary" href={view.trial_handoff.review_url}>前往 A06 结果复核</Button>}
       </div>}
       {view.automatic_docking && <AutomaticDocking key={view.automatic_docking.expected_binding} studyId={studyId} info={view.automatic_docking} moduleId={m.module_id} readOnly={view.historical}/>}
       {!view.automatic_docking && view.docking_trial && <DockingTrial studyId={studyId} info={view.docking_trial}/>}
@@ -212,7 +212,7 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
           <strong style={{ fontSize: 14 }}>{st.label_zh}</strong>
           {st.reason_zh && <span style={{ fontSize: 14, color: '#26323C', overflowWrap: 'anywhere' }}>{st.reason_zh}</span>}
           {st.code === 'failed' && <span className="small muted">这是执行失败，不是“0 条结果”。</span>}
-          {st.is_empty_result && <span className="small muted">计算已完整执行，结果为空；完整统计表照常保存，可按正常流程复核。</span>}
+          {st.is_empty_result && <span className="small muted">计算已完成，结果为空；完整统计表已保存，可正常复核。</span>}
           {st.handoff_blocked && !view.review.blockers?.length && <span className="small" style={{ color: '#4E3780' }}>资料补齐或例外确认前不能选择“通过”。</span>}
         </div>
       )}
@@ -251,7 +251,7 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
       {/* 模块专属图 */}
       {sp.venn && <Venn data={sp.venn} />}
       {sp.component_top && sp.component_top.length > 0 && <ComponentTop items={sp.component_top} note={sp.component_top_note_zh} />}
-      {sp.ppi_dual && (revisedDisplay ? <Collapse items={[{ key: 'original-ppi', label: '原始A04排名与网络（复核保留）', children:
+      {sp.ppi_dual && (revisedDisplay ? <Collapse items={[{ key: 'original-ppi', label: '原始 A04 排名与网络（复核保留）', children:
         <PpiDual data={sp.ppi_dual} /> }]} /> : <PpiDual data={sp.ppi_dual} />)}
       {sp.ppi_top && sp.ppi_top.length > 0 && <PpiTop items={sp.ppi_top} />}
       {sp.enrichment_display_tables && <EnrichmentDisplay special={sp} info={view.enrichment_display} pending={keggPending} rankedMaps={view.ranked_pathway_maps} studyId={studyId} />}
@@ -263,12 +263,12 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
       {sp.foundation_evidence && <FoundationEvidence data={sp.foundation_evidence} />}
       {sp.source_diagnostics && <SourceDiagnostics rows={sp.source_diagnostics} />}
       {(sp.conclusion_zh || sp.leads || sp.limits || sp.report_files) && <ReportSummary special={sp} studyId={studyId} />}
-      {!view.run && <Alert type="info" message="本模块尚无运行结果，请先核对上游状态及本页提示。"/>}
+      {!view.run && <Alert type="info" message="本模块尚无运行结果，请核对上游状态和本页提示。"/>}
       </PreviousIntersection>
       </div>
 
       {/* 结果明细 / 参数与版本 / 来源与追溯 */}
-      <div id="module-details">{oldSelection ? <Collapse items={[{key:'old-result',label:'已失效历史名单与结果（仅供对照）',children:<><KpiGrid kpis={view.kpis}/><FlowChain steps={view.flow} note={view.flow_note_zh}/><DataTabs studyId={studyId} view={view}/></>}]} /> : oldIntersection ? <Collapse items={[{key:'old-intersection-details',label:'查看旧A03明细及版本（仅供追溯）',children:<DataTabs studyId={studyId} view={view}/>}]} /> : <DataTabs studyId={studyId} view={view} />}</div>
+      <div id="module-details">{oldSelection ? <Collapse items={[{key:'old-result',label:'已失效的历史名单与结果（仅供对照）',children:<><KpiGrid kpis={view.kpis}/><FlowChain steps={view.flow} note={view.flow_note_zh}/><DataTabs studyId={studyId} view={view}/></>}]} /> : oldIntersection ? <Collapse items={[{key:'old-intersection-details',label:'查看旧 A03 明细与版本（仅供追溯）',children:<DataTabs studyId={studyId} view={view}/>}]} /> : <DataTabs studyId={studyId} view={view} />}</div>
       {(showIdentityEvidence || showIdentityProbes) && (
         <details className="card" id="component-source-evidence" style={{ scrollMarginTop: 90 }}
           onToggle={(event) => { if (event.currentTarget.open) setIdentityEvidenceOpen(true); }}>
@@ -288,5 +288,5 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
 
 /** 上游变更后的旧交集保留但默认折叠，不能让旧零值冒充已修复的新疾病输入。 */
 function PreviousIntersection({collapsed, children}: {collapsed: boolean; children: ReactNode}) {
-  return collapsed ? <Collapse items={[{key: 'previous-intersection', label: '查看已失效的旧A03图表（仅供追溯）', children: <div className="stack">{children}</div>}]}/> : <>{children}</>;
+  return collapsed ? <Collapse items={[{key: 'previous-intersection', label: '查看已失效的旧 A03 图表（仅供追溯）', children: <div className="stack">{children}</div>}]}/> : <>{children}</>;
 }

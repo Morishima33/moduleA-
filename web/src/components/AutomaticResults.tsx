@@ -63,10 +63,10 @@ export default function AutomaticResults({studyId, latest, readOnly=false}: {stu
             <Select aria-label="热图成分" mode="multiple" value={compounds} onChange={setCompounds} style={{minWidth:200,flex:'1 1 240px',maxWidth:'100%'}} options={matrix.view.table.rows.map(c=>({value:c.compound_id,label:c.name_zh&&c.name_zh!==c.name_en?`${c.name_zh}（${c.name_en}）`:c.name_en||c.compound_id}))}/>
             <Select aria-label="热图受体" mode="multiple" value={targets} onChange={setTargets} style={{minWidth:200,flex:'1 1 240px',maxWidth:'100%'}} options={matrix.view.table.columns.map(t=>({value:t.target_id,label:`${t.symbol} ${t.candidate_grade}`}))}/>
           </div>
-          <div className="row" style={{display:'flex',flexWrap:'wrap',gap:8}}><Button disabled={!compounds.length||!targets.length} onClick={preview}>预览显示选择</Button><Button disabled={readOnly||!matrix.enabled||!compounds.length||!targets.length} loading={exportBusy} onClick={exportFiles}>生成图表与矩阵下载</Button></div>
+          <div className="row" style={{display:'flex',flexWrap:'wrap',gap:8}}><Button disabled={!compounds.length||!targets.length} onClick={preview}>预览显示选择</Button><Button disabled={readOnly||!matrix.enabled||!compounds.length||!targets.length} loading={exportBusy} onClick={exportFiles}>生成图表和矩阵下载</Button></div>
           <p className="muted">显示选择不改变计算对象或评分。重点图与完整矩阵共用完整同批色标；完整表的“**”仅标记原始评分≤−8，不表示统计显著性。</p>
           <h4>重点展示：{matrix.view.heatmap.rows.length}×{matrix.view.heatmap.columns.length}热图</h4>
-          <div style={{overflowX:'auto',maxWidth:'100%'}}><img alt="本批重点分子对接热图" src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(matrix.svg)} style={{display:'block',width:'100%',minWidth:600}}/></div>
+          <div style={{overflowX:'auto',maxWidth:'100%'}}><img alt="本批重点对接热图" src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(matrix.svg)} style={{display:'block',width:'100%',minWidth:600}}/></div>
           <div className="row" style={{display:'flex',flexWrap:'wrap',gap:12}}>{matrix.downloads.map(f=><a key={f.url} href={f.url} style={{overflowWrap:'anywhere',maxWidth:'100%'}}>{f.name}</a>)}</div>
           <section id="automatic-full-matrix" style={{minWidth:0,scrollMarginTop:90}}>
             <h4>扩展筛查：{matrix.view.table.rows.length}×{matrix.view.table.columns.length}完整结合能表</h4>
@@ -76,20 +76,20 @@ export default function AutomaticResults({studyId, latest, readOnly=false}: {stu
                   highlight:cell.threshold_mark==='**',tooltip:cell.score===null?cell.reason_zh:`${cell.score} kcal/mol；${cell.quality}`}))}))}/>
             <p className="small">{matrix.view.threshold_note_zh} 全部成分与受体均列入本表，NA原因见下方逐组合明细。</p>
             {!readOnly&&matrix.view.table.rows.length<15&&<Alert type="info" showIcon message={`本批实际计算${matrix.view.table.rows.length}个成分×${matrix.view.table.columns.length}个受体；扩展至15个成分须先核查本研究名单。`}
-              action={<Button href={hrefFor({page:'study',studyId,moduleId:'A03_SELECT'})}>核查扩展成分名单</Button>}/>}
+              action={<Button href={hrefFor({page:'study',studyId,moduleId:'A03_SELECT'})}>核对扩展成分名单</Button>}/>}
           </section>
         </div>}
       </Spin>
       <h3>逐组合评分与异常</h3>
       <Input.Search aria-label="查找对接组合" placeholder="按成分、受体或异常查找" onSearch={v=>{setQuery(v);setPage(1);}} allowClear/>
       <Table rowKey="pair_key" size="small" scroll={{x:760}} dataSource={rows} pagination={{current:page,pageSize:20,total,onChange:setPage,showSizeChanger:false}} columns={[
-        {title:'成分',dataIndex:'compound_name'},{title:'受体',dataIndex:'symbol'},{title:'评分 kcal/mol',render:(_,r)=>r.score===null?'NA':r.score.toFixed(2)},
-        {title:'范围',dataIndex:'quality'},{title:'状态／原因',render:(_,r)=><>{r.status_zh}<br/>{r.reason_zh}</>},
+        {title:'成分',dataIndex:'compound_name'},{title:'受体',dataIndex:'symbol'},{title:'评分（kcal/mol）',render:(_,r)=>r.score===null?'NA':r.score.toFixed(2)},
+        {title:'范围',dataIndex:'quality'},{title:'状态·原因',render:(_,r)=><>{r.status_zh}<br/>{r.reason_zh}</>},
         {title:'溯源',render:(_,r)=><Button size="small" onClick={()=>showTrace(r)}>查看计算依据</Button>}
       ]}/>
     </>}
     <Collapse onChange={keys=>{if(keys.length&&!filesLoaded)void loadFiles();}} items={[{key:'files',label:`原件、参数、姿势与运行日志（${latest.file_count??0}个文件，按需加载）`,children:<div className="stack"><Input.Search placeholder="按文件名查找" onSearch={q=>{setFilesQuery(q);void loadFiles(1,q);}}/><Table rowKey="url" size="small" scroll={{x:600}} dataSource={files} pagination={{current:filesPage,pageSize:20,total:filesTotal,showSizeChanger:false,onChange:p=>void loadFiles(p)}} columns={[{title:'文件',render:(_,f)=><a href={f.url} style={{overflowWrap:'anywhere'}}>{f.path||f.name}</a>}]}/></div>} ]}/>
-    <Drawer title="本分数计算依据" open={traceOpen} onClose={()=>{setTraceOpen(false);traceSequence.current++;setTraceBusy(false);}} width="min(760px,95vw)">
+    <Drawer title="本分数的计算依据" open={traceOpen} onClose={()=>{setTraceOpen(false);traceSequence.current++;setTraceBusy(false);}} width="min(760px,95vw)">
       <Spin spinning={traceBusy}>{trace&&<div className="stack"><p>{trace.compound_name}—{trace.symbol}：{trace.score??'NA'} kcal/mol；{trace.status_zh}</p><p>{trace.reason_zh}</p>{trace.evidence_files?.map(f=><a key={f.url} href={f.url} style={{overflowWrap:'anywhere'}}>{f.path||f.name}</a>)}<Collapse items={[{key:'raw',label:'构型、位点、参数和完整执行依据',children:<pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:12}}>{JSON.stringify(trace,null,2)}</pre>}]}/></div>}</Spin>
     </Drawer>
   </section>;

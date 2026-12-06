@@ -12,7 +12,7 @@ export default function ScoringReadiness({ studyId, info }: { studyId: string; i
       <Tag color={info.scoring_allowed ? 'green' : 'orange'}>{info.scoring_allowed ? '允许启动' : '暂不允许'}</Tag>
     </div>
     <Alert type={info.scoring_allowed ? 'success' : 'warning'} showIcon message={info.reason_zh}
-      description="本卡片只读显示资格，不会创建评分任务或改变人工复核状态。" />
+      description="本卡片只读显示资格，不创建评分任务，也不改变人工复核状态。" />
     {!!info.blockers.length && <ul style={{ margin: '10px 0 0', paddingLeft: 22 }}>{info.blockers.map(item => <li key={item}>{item}</li>)}</ul>}
     {info.preflight_available && info.current_run_id && <ScoringPreflight key={info.current_run_id} studyId={studyId} preparationRunId={info.current_run_id} />}
   </section>;

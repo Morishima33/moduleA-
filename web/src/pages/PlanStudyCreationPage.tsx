@@ -71,45 +71,45 @@ export default function PlanStudyCreationPage() {
     document.getElementById('plan-creation-confirmation')?.scrollIntoView({block:'start',behavior:'smooth'});
   }
   return <main className="home plan-preview-page" id="plan-study-creation">
-    <div className="plan-page-heading"><div><Tag color="cyan">新版建档</Tag><h1>新建研究 · 标准版／个性化版</h1>
-      <p className="muted">先核对登记、方案和资料，再一次确认独立建档。</p></div><Button disabled={!!busy} href={hrefFor({page:'home'})}>返回研究列表</Button></div>
-    <Alert type="info" showIcon message="先保存研究登记与初始方案，再补充资料。资料齐备后可进入统一执行与续做。"/>
-    <section className="card"><h2>1. 填写本研究登记</h2>
+    <div className="plan-page-heading"><div><Tag color="cyan">新版建档</Tag><h1>新建研究：标准版 / 个性化版</h1>
+      <p className="muted">先核对登记、方案和资料，再一次确认建档。</p></div><Button disabled={!!busy} href={hrefFor({page:'home'})}>返回研究列表</Button></div>
+    <Alert type="info" showIcon message="先保存登记和初始方案，再补资料。资料齐备后进入统一执行。"/>
+    <section className="card"><h2>1. 填写研究登记</h2>
       <Form form={form} layout="vertical" requiredMark={false} disabled={!!busy} onValuesChange={invalidate}>
         <Row gutter={16}><Col xs={24} sm={12}><Form.Item name="formula" label="方剂名称" rules={required}><Input maxLength={2000}/></Form.Item></Col>
           <Col xs={24} sm={12}><Form.Item name="disease" label="疾病中文名" rules={required}><Input maxLength={2000}/></Form.Item></Col></Row>
         <Form.Item name="herbs" label="药味清单" rules={required}><Input.TextArea maxLength={2000} rows={2}/></Form.Item>
-        <Row gutter={16}><Col xs={24} sm={16}><Form.Item name="mesh_term" label="MeSH首选词（英文）" rules={required}><Input maxLength={500}/></Form.Item></Col>
-          <Col xs={24} sm={8}><Form.Item name="mesh_id" label="MeSH编号" rules={[...required,{pattern:/^D\d{6,9}$/i,message:'请填写D开头的描述词编号'}]}><Input maxLength={10}/></Form.Item></Col></Row>
+        <Row gutter={16}><Col xs={24} sm={16}><Form.Item name="mesh_term" label="MeSH 首选词（英文）" rules={required}><Input maxLength={500}/></Form.Item></Col>
+          <Col xs={24} sm={8}><Form.Item name="mesh_id" label="MeSH 编号" rules={[...required,{pattern:/^D\d{6,9}$/i,message:'填写 D 开头的 MeSH 描述词编号。'}]}><Input maxLength={10}/></Form.Item></Col></Row>
         <Row gutter={16}><Col xs={24} sm={14}><Form.Item name="analysis_purpose" label="研究用途" rules={[{required:true,message:'请选择用途'}]}>
           <Radio.Group options={[{label:'正式研究',value:'formal_research'},{label:'流程测试',value:'workflow_test'}]}/></Form.Item></Col>
           <Col xs={24} sm={10}><Form.Item name="operator" label="登记人" rules={required}><Input maxLength={2000}/></Form.Item></Col></Row>
-      </Form><div className="small muted">物种：人类9606；范围：仅本病，不纳入亚型。MeSH身份由服务端向NLM官方核对。</div>
+      </Form><div className="small muted">物种：人类（9606）；范围：仅本病，不含亚型。MeSH 身份由本机服务向 NLM 官方核对。</div>
       <Row gutter={[16,16]} style={{marginTop:16}} id="creation-source-entry">
         <Col xs={24} md={12}><section className="card stack" id="creation-formula-sources">
           <h3>方剂资料</h3>
-          <p>TCMSP、HERB、BATMAN 三库原件。建档后在本页按当前药味和方案获取、查看状态或补取缺失资料。</p>
+          <p>TCMSP、HERB、BATMAN 三库原件。建档后在本页获取、查看或补取。</p>
           <Button disabled={!!busy} onClick={()=>chooseSources('formula')}>补充方剂资料</Button>
         </section></Col>
         <Col xs={24} md={12}><section className="card stack" id="creation-disease-sources">
           <h3>疾病资料</h3>
-          <p>GeneCards、OMIM 原件上传，以及 TTD、PharmGKB、OTP 来源获取。请保留原检索词、获取日期和数据库版本。</p>
+          <p>GeneCards、OMIM 上传原件；TTD、PharmGKB、OTP 在线获取。保留原检索词、获取日期和数据库版本。</p>
           <Button disabled={!!busy} onClick={()=>chooseSources('disease')}>补充疾病资料</Button>
         </section></Col>
       </Row>
     </section>
     <section className="card"><h2>2. 选择方式与参数</h2>
       <Radio.Group aria-label="新研究分析方式" value={mode} disabled={!!busy} onChange={e=>{invalidate();setMode(e.target.value);}}>
-        <Radio value="standard">标准版（默认方案）</Radio><Radio value="personalized">个性化版</Radio>
+        <Radio value="standard">标准版（默认）</Radio><Radio value="personalized">个性化版</Radio>
       </Radio.Group>
       {!catalog?<div style={{marginTop:16}}>{error?<Button onClick={()=>{setError('');setReload(n=>n+1);}}>重新读取参数</Button>:<Skeleton active/>}</div>:<>
         <p>目标成分 × 受体：<strong>{String(displayed['a06.component_count'])} × {String(displayed['a06.receptor_count'])}</strong>；保留边界并列，不足按实际，准备失败保留NA。</p>
         <PlanCreationFields catalog={catalog} mode={mode} values={displayed} disabled={!!busy} onChange={(key,value)=>{invalidate();setValues(old=>({...old,[key]:value}));}}/>
       </>}
     </section>
-    <section className="card stack" id="plan-creation-confirmation"><h2>3. 预检资料并确认建档</h2>
+    <section className="card stack" id="plan-creation-confirmation"><h2>3. 预检并建档</h2>
       {sourceTarget&&<Alert type="info" showIcon message={`已选择补充${sourceTarget==='formula'?'方剂':'疾病'}资料`}
-        description="先核对下方登记并确认建档，随后在本页显示资料获取与上传表单。上传的文件会绑定本项研究。"
+        description="先核对登记并建档，随后在本页显示获取和上传表单。上传文件绑定本研究。"
         action={<Button disabled={!!busy} onClick={()=>setSourceTarget(null)}>返回普通建档</Button>}/>}
       <Button disabled={!catalog||!!busy} loading={busy==='preflight'} onClick={()=>void preflight()}>核对登记、方案与资料</Button>
       {preview&&<div className="stack" id="plan-creation-preflight-result">
@@ -117,7 +117,7 @@ export default function PlanStudyCreationPage() {
         <CreationMaterials value={preview.materials}/>
         {preview.plan.warnings.map(w=><Alert key={w.code} type="warning" showIcon message={w.message_zh}/>)}
         <div className="small mono" style={{overflowWrap:'anywhere'}}>初始方案指纹：{preview.plan.parameter_hash}</div>
-        <Checkbox disabled={!!busy} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}>我已核对本研究登记、方案及资料缺口，确认只建档，不启动分析</Checkbox>
+        <Checkbox disabled={!!busy} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}>我已核对登记、方案和资料缺口，确认只建档，不启动分析</Checkbox>
       </div>}
       <Button type="primary" size="large" loading={busy==='create'} disabled={!!busy||!preview?.can_create||!confirmed} onClick={()=>void create()}>
         {sourceTarget?'确认建档并补充资料':'确认建档并固定初始方案'}</Button>

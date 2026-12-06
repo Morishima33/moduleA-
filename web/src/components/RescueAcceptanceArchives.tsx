@@ -52,23 +52,23 @@ export default function RescueAcceptanceArchives({url,runId,revision}:{
   return <div style={{marginTop:12,padding:12,border:'1px solid #DCE1E5',borderRadius:8,minWidth:0}}>
     <Space wrap><strong>完整资料包</strong>
       <Button size="small" loading={loading} onClick={()=>setReload(value=>value+1)}>刷新完整包状态</Button>
-      {selected&&<Button size="small" href={selected.download_url}>下载完整验收资料ZIP</Button>}
+      {selected&&<Button size="small" href={selected.download_url}>下载完整验收资料 ZIP</Button>}
     </Space>
-    <p className="small muted">保留所选图表修订的全部原件、名称依据和固定构象；后台整理不重新计算，也不生成Word。</p>
+    <p className="small muted">保留所选图表修订的全部原件、名称依据和固定构象；后台整理不重新计算，也不生成 Word。</p>
     {loading&&<p role="status">正在核对本修订完整资料包…</p>}
     {info&&info.required_source_bytes!==null&&<p className="small muted">已登记原件大小：{fmtBytes(info.required_source_bytes)}；压缩包大小以生成结果为准。</p>}
     {info&&(info.history.length>1||(!info.current&&info.history.length>0))&&<label style={{display:'flex',flexDirection:'column',gap:4,maxWidth:'100%'}}>已归档完整包
-      <Select aria-label="已归档完整包" placeholder="选择明确归档版本" value={choice||undefined}
+      <Select aria-label="已归档完整包" placeholder="选择要归档的版本" value={choice||undefined}
         style={{width:320,maxWidth:'100%'}} onChange={value=>{pinned.current=true;setChoice(value);}}
         options={info.history.map((item,index)=>({value:item.archive_id,
           label:`完整包 ${index+1} · ${fmtTime(item.created_at)} · ${fmtBytes(item.bytes)}${item.matches_input?'':'（历史）'}`}))}/>
     </label>}
-    {selected&&!selected.matches_input&&<Alert type="warning" showIcon message="当前下载历史完整包，仅供追溯，不表示当前输入或科研复核已通过。"/>}
+    {selected&&!selected.matches_input&&<Alert type="warning" showIcon message="当前下载历史完整包，仅供追溯；不表示当前输入或科研复核已通过。"/>}
     {info?.enabled&&<div style={{marginTop:10}}>
       <Space wrap style={{maxWidth:'100%'}}>
         <Input aria-label="完整包登记人" placeholder="登记人" value={author} onChange={event=>setAuthor(event.target.value)} style={{width:180}}/>
         <Input aria-label="完整包说明" placeholder="整理说明" value={note} onChange={event=>setNote(event.target.value)} style={{width:280,maxWidth:'100%'}}/>
-        <Button size="small" loading={submitting} disabled={!author.trim()||!note.trim()} onClick={generate}>生成完整资料包</Button>
+        <Button size="small" loading={submitting} disabled={!author.trim()||!note.trim()} onClick={generate}>生成本批资料包</Button>
       </Space>
     </div>}
     {info&&!info.enabled&&!info.current&&<p className="small muted">{info.blockers_zh.join('；')}</p>}

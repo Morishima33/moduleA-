@@ -65,12 +65,12 @@ export default function SystemPipelinePage({studyId}:{studyId:string}){
   {error&&<Alert type="error" showIcon message={error} action={<Button onClick={()=>setTick(n=>n+1)}>重新读取</Button>}/>}
   {notice&&<Alert type="success" showIcon message={notice}/>}
   {!info?(!error&&<Skeleton active/>):<>
-   {info.busy&&<Alert type="info" showIcon message="本研究后台任务正在进行" description="任务完成后会刷新实际状态。"/>}
+   {info.busy&&<Alert type="info" showIcon message="本研究后台任务正在进行" description="任务完成后刷新实际状态。"/>}
    {!info.busy&&<section className="card stack" id="pipeline-start"><h2>开始计算</h2>
-    {!info.start.enabled&&<Alert type="warning" showIcon message="先处理下方所列资料" description={<ul style={{margin:0,paddingLeft:20}}>
+    {!info.start.enabled&&<Alert type="warning" showIcon message="请先处理下列资料" description={<ul style={{margin:0,paddingLeft:20}}>
       {info.start.blockers.map(reason=><li key={reason}>{reason}</li>)}</ul>}/>}
     <div style={{display:'flex', flexWrap:'wrap',alignItems:'end',gap:12}}>
-      <label style={{width:220,maxWidth:'100%'}}>本次操作登记人<Input aria-label="本次操作登记人" value={operator} maxLength={2000} disabled={disabled} onChange={e=>setAuthor(e.target.value)}/></label>
+      <label style={{width:220,maxWidth:'100%'}}>本次操作人<Input aria-label="本次操作人" value={operator} maxLength={2000} disabled={disabled} onChange={e=>setAuthor(e.target.value)}/></label>
       <Button type="primary" loading={saving} disabled={disabled||!info.start.enabled||!operator.trim()} onClick={()=>execute(true)}>按已保存方案开始计算</Button>
     </div>
     <Parameters value={info.start}/>

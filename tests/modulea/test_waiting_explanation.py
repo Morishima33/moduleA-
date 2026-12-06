@@ -14,7 +14,7 @@ class WaitingExplanationTests(unittest.TestCase):
 
     # 没有细节时保持既有待办回退；复核不误标为计算或等待。
     def test_fallback_and_review_are_unchanged(self):
-        self.assertIn("等待资料或待决事项", inbox_text("A04", {"code": "waiting"}))
+        self.assertIn("待核验。请打开模块查看待办。", inbox_text("A04", {"code": "waiting"}))
         self.assertTrue(inbox_text("A04", {"code": "review", "reason_zh": "其他说明"}).startswith("请复核 A04"))
 
 

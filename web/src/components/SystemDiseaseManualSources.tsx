@@ -45,13 +45,13 @@ export default function SystemDiseaseManualSources({studyId}:{studyId:string}){
   finally{setSaving(false);}
  }
  return <section className="stack" id="system-disease-manual-sources"><h3>先保存GeneCards／OMIM原件</h3>
-  <p>首次建档后可直接保存本研究原件，无需先通过登记。上传会核对文件与疾病身份，尚不生成候选；完成后再明确核验五库。版本未知可据实暂存，后续仍会待核，不自动放行。</p>
+  <p>建档后可直接保存本研究原件，无需先通过登记。上传会核对文件和疾病身份，不生成候选；完成后再明确核验五库。版本未知可据实暂存，后续仍待核，不自动放行。</p>
   {error&&<Alert type="error" showIcon message={error} action={<Button onClick={()=>setTick(n=>n+1)}>重新读取上传资格</Button>}/>}
   {notice&&<Alert type="success" showIcon message={notice}/>}
   {!info?(!error&&<Skeleton active/>):<>
    {!info.enabled&&<Alert type="warning" showIcon message={info.blockers.join('；')}/>}
    <Table size="small" rowKey="database" pagination={false} dataSource={info.sources} scroll={{x:850}}
-    locale={{emptyText:'尚未预上传本研究原件，不表示查询为零'}}
+    locale={{emptyText:'尚未预上传本研究原件，不代表查询为零'}}
     columns={[{title:'来源',dataIndex:'database',width:95},{title:'实际状态',dataIndex:'status_zh',width:150},{title:'实际原文件',dataIndex:'name'},
      {title:'原版本说明',dataIndex:'version',width:130},
      {title:'原获取日期',dataIndex:'retrieved_at',width:120},{title:'字节数',dataIndex:'bytes',width:100},
@@ -75,7 +75,7 @@ export default function SystemDiseaseManualSources({studyId}:{studyId:string}){
      options={[{value:'unknown',label:'原件未说明'},{value:'complete',label:'完整导出'},{value:'partial',label:'部分导出'}]} onChange={v=>{setCompleteness(v);setConfirmed(false);}}/></label></>}
    <label className="source-field-wide">上传依据<Input.TextArea aria-label="手动原件上传依据" value={note} maxLength={2000} disabled={disabled} onChange={e=>{setNote(e.target.value);setConfirmed(false);}}/></label>
    </div>
-   <Checkbox checked={confirmed} disabled={disabled||!info.enabled} onChange={e=>setConfirmed(e.target.checked)}>我已核对原件、原检索词与本研究，确认仅预上传资料</Checkbox>
+   <Checkbox checked={confirmed} disabled={disabled||!info.enabled} onChange={e=>setConfirmed(e.target.checked)}>我已核对原件、原检索词和本研究，确认只预上传资料</Checkbox>
    <Button type="primary" loading={saving} disabled={disabled||!ready||!confirmed} onClick={()=>void upload()}>校验并保存本研究原件</Button>
   </>}
  </section>;

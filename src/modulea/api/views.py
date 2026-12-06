@@ -59,12 +59,12 @@ NEXT_PRIORITY = ["review", "returned", "waiting", "failed", "hold", "incomplete"
 NEXT_TEXT = {
     "review": "请复核 {m}",
     "returned": "{m} 已退回，请按意见修改",
-    "waiting": "{m} 等待资料或待决事项",
-    "failed": "{m} 执行失败，请查看原因后重试",
-    "hold": "{m} 暂存待定，请完成复核",
-    "incomplete": "{m} 尚未完整提交，请检查后台任务",
+    "waiting": "{m} 待核验。请打开模块查看待办。",
+    "failed": "{m} 计算失败。请查看原因后重试。",
+    "hold": "{m} 暂存待定，请完成复核。",
+    "incomplete": "{m} 结果未保存完整。请查看后台任务。",
     "stale": "{m} 已失效，需要用新的上游重新生成",
-    "ready": "{m} 可以开始",
+    "ready": "{m} 已具备计算条件。",
 }
 INLINE_TYPES = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
 
@@ -269,13 +269,9 @@ class Views:
         for code in NEXT_PRIORITY:
             for module_id in registry.ORDER:
                 if states[module_id]["code"] == code:
-                    title = registry.SPECS[module_id].title_zh
-                    text=NEXT_TEXT[code].format(m=f"{module_id} {title}")
-                    if module_id=="A05" and code=="waiting" and states[module_id]["label_zh"]!="等待资料":
-                        text=f"{module_id} {title}："+states[module_id]["label_zh"]+"，请查看页面标题下方确认区"
-                    return {"module_id": module_id, "code": code, "text_zh": text}
+                    return {"module_id": module_id, "code": code, "text_zh": inbox_text(module_id, states[module_id])}
         if all(s["code"] in ("approved", "published", "scope_confirmed", "prepared") for s in states.values()):
-            return {"module_id": None, "code": "done", "text_zh": "本批流程已完成；准备范围按扩展试算核查。" if any(s["code"] == "scope_confirmed" for s in states.values()) else "全部模块已通过，本研究流程完成"}
+            return {"module_id": None, "code": "done", "text_zh": "本批流程已完成；准备范围按扩展试算核查。" if any(s["code"] == "scope_confirmed" for s in states.values()) else "全部模块已通过，研究完成。"}
         return None
 
     def _scope_next_step(self, workflow, manifest, states):

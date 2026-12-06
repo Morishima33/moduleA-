@@ -60,9 +60,9 @@ export default function IntersectionInputReview({ studyId, planId, busy }: { stu
   }
 
   if (allApproved && !feedback) return null;
-  return <section className="card stack" aria-label="A03交集输入复核">
-    <h2 style={{ margin: 0 }}>核对两侧输入后生成交集图表</h2>
-    <p style={{ margin: 0 }}>在这里一次确认方剂靶点和疾病靶点。分别保留验收记录，已有通过的结果直接沿用。</p>
+  return <section className="card stack" aria-label="A03 交集输入复核">
+    <h2 style={{ margin: 0 }}>核对交集输入</h2>
+    <p style={{ margin: 0 }}>一次核对两侧资料。已有通过决定会沿用。</p>
     {!loaded && <Skeleton active paragraph={{ rows: 2 }} />}
     {!preview && views.map(view => <div key={view.module.module_id}>
       <strong>{view.module.module_id} · {view.state.label_zh}</strong>
@@ -73,32 +73,32 @@ export default function IntersectionInputReview({ studyId, planId, busy }: { stu
       <Button size="small" href={hrefFor({ page: 'study', studyId, moduleId: view.module.module_id })}>查看{view.module.title_zh}</Button>
     </div>)}
     {preview && <>
-      <p style={{ margin: 0 }}>已按本批原规则核实方剂靶点 {preview.available_targets.A01} 个、疾病靶点 {preview.available_targets.A02} 个。展开下方清单核对仍待处理的条目和依据。</p>
+      <p style={{ margin: 0 }}>已核实方剂靶点 {preview.available_targets.A01} 个、疾病靶点 {preview.available_targets.A02} 个。待核条目和证据见下方。</p>
       {required.map(module => <div key={module}>
         <details>
-          <summary>{module} · {preview.issues[module].length} 条身份或来源记录待核</summary>
+          <summary>{module} · {preview.issues[module].length} {module === 'A01' ? '条记录待核' : '组身份待核'}</summary>
           <EvidenceTable rows={preview.issues[module]} />
         </details>
         {preview.purpose === 'workflow_test' && <Checkbox
           checked={accepted.includes(module)} disabled={busy || saving}
           onChange={event => setAccepted(old => event.target.checked ? [...old, module] : old.filter(item => item !== module))}>
-          本次流程测试暂不采用 {module} 上述 {preview.issues[module].length} 条，保留原件与核查依据
+          仅本次流程测试暂不采用 {module} 清单中的 {preview.issues[module].length} {module === 'A01' ? '条记录' : '组条目'}。保留原件和证据。
         </Checkbox>}
       </div>)}
       {!!preview.issues.scope.length && <details>
-        <summary>A02 · {preview.issues.scope.length} 组范围证据尚不足，按原规则暂缓纳入</summary>
+        <summary>A02 · {preview.issues.scope.length} 组疾病条目范围待核，本次暂缓纳入</summary>
         <EvidenceTable rows={preview.issues.scope} scope />
       </details>}
       {preview.purpose !== 'workflow_test' && <Alert type="warning" message="正式研究须补齐身份依据后才能计算交集。" />}
     </>}
     {(ready || preview?.purpose === 'workflow_test') && !allApproved && <Space direction="vertical" style={{ width: '100%' }}>
-      <Input aria-label="两侧输入复核人" placeholder="填写复核人" value={reviewer} onChange={event => setReviewer(event.target.value)} maxLength={60} />
-      <Input.TextArea aria-label="两侧输入复核依据" placeholder="填写共同的复核依据" value={note} onChange={event => setNote(event.target.value)} maxLength={2000} />
+      <Input aria-label="核验人" placeholder="填写姓名" value={reviewer} onChange={event => setReviewer(event.target.value)} maxLength={60} />
+      <Input.TextArea aria-label="核验依据" placeholder="说明本次核验依据" value={note} onChange={event => setNote(event.target.value)} maxLength={2000} />
       <Button type="primary" loading={saving} disabled={busy || !canConfirm || !reviewer.trim() || !note.trim()} onClick={() => void submit()}>
-        {preview ? '确认处理范围并复算 A03 图表' : '通过两侧输入并生成 A03 图表'}
+        {preview ? '确认并生成交集图表' : '通过两侧输入并生成交集图表'}
       </Button>
     </Space>}
-    {busy && <p className="small muted">后台正在处理本研究，任务结束后可提交。</p>}
+    {busy && <p className="small muted">后台任务完成后可提交。</p>}
     {feedback && <Alert type={failed ? 'error' : 'info'} showIcon message={feedback} />}
   </section>;
 }

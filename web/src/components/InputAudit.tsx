@@ -26,13 +26,13 @@ export default function InputAudit({studyId, moduleId, info, archived = false}: 
       {key: 'sources', label: '当前实际成分来源', children: f.sources.join('、')},
       {key: 'relations', label: '标准化成分—基因关系', children: f.relationship_count ?? '未记录'},
     ]}/>}
-    {f && <p className="small muted" style={{margin: 0}}>成分数、成分—基因关系条数和不同基因数是三个口径；同一基因可对应多个成分或药味，不能相加当作独立基因。</p>}
+    {f && <p className="small muted" style={{margin: 0}}>成分数、成分—基因关系条数、不同基因数是三个口径；同一基因可对应多个成分或药味，不能相加当作独立基因数。</p>}
     {d && <><Descriptions size="small" column={{xs: 1, sm: 2}} items={[
       {key: 'records', label: '疾病原始候选记录', children: d.candidate_count ?? '未记录'},
       {key: 'genes', label: '疾病标准化靶点基因', children: d.target_count ?? '尚未标准化'},
     ]}/><p className="small" style={{margin: 0}}>本运行已保存的范围：{d.scope_counts.map(row => `${row.label_zh} ${row.count}组／${row.records}条记录`).join('；')}。原始记录数不等于标准化后基因数。</p></>}
     {info.checks.filter(check => check.kind !== 'input_update').map(checkView)}
-    <Collapse size="small" items={[{key: 'versions', label: '查看本运行绑定的输入版本', children: <Space direction="vertical">
+    <Collapse size="small" items={[{key: 'versions', label: '查看本次运行绑定的输入版本', children: <Space direction="vertical">
       {f && <span className="small" style={{overflowWrap: 'anywhere'}}>A01：{f.run_id} <a href={hrefFor({page: 'study', studyId, moduleId: 'A01', runId: f.run_id})}>查看绑定版本</a></span>}
       {d && <span className="small" style={{overflowWrap: 'anywhere'}}>A02：{d.run_id} <a href={hrefFor({page: 'study', studyId, moduleId: 'A02', runId: d.run_id})}>查看绑定版本</a></span>}
     </Space>}]}/>
@@ -40,6 +40,6 @@ export default function InputAudit({studyId, moduleId, info, archived = false}: 
   return <section className="card stack" id="module-input-audit" aria-label="输入来源与数量核对">
     <h2 style={{margin: 0}}>{archived ? '输入已更新，旧交集待重算' : '输入来源与数量核对'}</h2>
     {info.checks.filter(check => check.kind === 'input_update').map(checkView)}
-    {archived ? <Collapse items={[{key: 'old-input-audit', label: '查看旧A03绑定输入及数量（不代表新版）', children: <div className="stack">{details}</div>}]}/> : details}
+    {archived ? <Collapse items={[{key: 'old-input-audit', label: '查看旧 A03 的输入与数量（不代表新版）', children: <div className="stack">{details}</div>}]}/> : details}
   </section>;
 }

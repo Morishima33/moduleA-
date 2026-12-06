@@ -18,7 +18,7 @@ export default function ProjectStorage({ studyId, storage }: { studyId: string; 
         <div style={{ overflowWrap: 'anywhere', userSelect: 'text' }}>{storage.directory}</div>
         <Button size="small" style={{ alignSelf: 'flex-start' }} onClick={copyPath}>复制项目路径</Button>
         {storage.folders.map((row) => <span key={row.name}><span className="mono">{row.name}/</span>　{row.label_zh}</span>)}
-        <span className="muted">本项目所有版本保留在此，其他研究使用各自独立目录。</span>
+        <span className="muted">本项目的所有版本保存在这里，其他研究使用各自独立目录。</span>
       </div>
     </details>
   );

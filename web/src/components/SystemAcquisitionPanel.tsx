@@ -49,7 +49,7 @@ export default function SystemAcquisitionPanel({studyId,compact=false,operator='
  /** 原确认窗口明确展示原门槛；只补缺失来源，不偷换后来草稿或签名。 */
  function retry(){if(!previous?.retry_enabled||disabled)return;
   Modal.confirm({title:'按原确认核验或补取三库原件',content:<><p>原TCMSP门槛：OB≥{previous.screening_parameters.ob_min}%，DL≥{previous.screening_parameters.dl_min}。</p>
-   <p>保留原登记人和原说明；已归档的合格库不会重复下载。本次仍只处理原件，不发布科学结果。</p></>,
+   <p>保留原操作人和原说明；已归档的合格库不重复下载。本次只处理原件，不发布科学结果。</p></>,
    okText:'按原确认继续',cancelText:'取消',onOk:()=>submit(previous.request)});
  }
  /** 来源绑定只采用服务端原件及原获取依据，明确确认后由实际后台重建核验。 */
@@ -69,7 +69,7 @@ export default function SystemAcquisitionPanel({studyId,compact=false,operator='
   if(compact){void submitBinding();return;}
   Modal.confirm({title:'绑定为本批科学输入',content:<><p>原TCMSP门槛：OB≥{original.screening_parameters.ob_min}%，DL≥{original.screening_parameters.dl_min}。</p>
    <p>登记人：{original.request.author}。沿用原件获取说明：{original.request.note}</p>
-   <p>后台将从原ZIP重建核验后绑定同方案输入。</p></>,
+   <p>后台将从原 ZIP 重建核验，再绑定同方案输入。</p></>,
    okText:'确认绑定科学输入',cancelText:'取消',onOk:submitBinding});
  }
  if(compact)return <section className="card stack" aria-label="方剂资料">
@@ -86,13 +86,13 @@ export default function SystemAcquisitionPanel({studyId,compact=false,operator='
   <a href={hrefFor({page:'creation-sources',studyId,sourceSection:'formula'})}>查看方剂资料明细</a>
  </section>;
  return <section className="card stack" id="system-source-acquisition"><h2>补齐三库原件</h2>
-  <Alert showIcon type="info" message="获取和核验本研究原件" description="成功来源会保留，失败后可以补取。这里尚未自动衔接科学标准化；原件齐全后仍须满足新批次的资料检查。"/>
+  <Alert showIcon type="info" message="获取并核验本研究原件" description="成功来源会保留，失败后可以补取。这里尚未自动衔接科学标准化；原件齐全后仍须满足新批次的资料检查。"/>
   {error&&<Alert type="error" showIcon message={error} action={<Button onClick={()=>setTick(n=>n+1)}>重新读取原件状态</Button>}/>}
   {notice&&<Alert type="success" showIcon message={notice}/>}
   {!info?(!error&&<Skeleton active/>):<>
    {!info.enabled&&<Alert type="warning" showIcon message={info.blockers.join('；')}/>}
    {info.screening_parameters&&<p>当前方案获取门槛：TCMSP OB≥{info.screening_parameters.ob_min}%，DL≥{info.screening_parameters.dl_min}；HERB、BATMAN沿用原来源规则。</p>}
-   <label>原件获取登记人<Input aria-label="原件获取登记人" value={author} maxLength={2000} disabled={disabled} onChange={e=>{setAuthor(e.target.value);setConfirmed(false);}}/></label>
+   <label>原件获取人<Input aria-label="原件获取人" value={author} maxLength={2000} disabled={disabled} onChange={e=>{setAuthor(e.target.value);setConfirmed(false);}}/></label>
    <label>原件获取说明<Input.TextArea aria-label="原件获取说明" value={note} maxLength={2000} disabled={disabled} onChange={e=>{setNote(e.target.value);setConfirmed(false);}}/></label>
    <Checkbox checked={confirmed} disabled={disabled||!info.enabled} onChange={e=>setConfirmed(e.target.checked)}>我已核对当前方案，确认获取并保存本研究三库原件</Checkbox>
    <Button type="primary" loading={saving} disabled={disabled||!info.enabled||!confirmed||!author.trim()||!note.trim()} onClick={start}>确认获取三库原件</Button>

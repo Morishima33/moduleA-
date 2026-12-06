@@ -21,7 +21,7 @@ export default function PpiRun({ studyId, info }: { studyId: string; info: PpiRu
   }
   return <section className="card">
     <h2 style={{ marginTop: 0 }}>A04 PPI计算</h2>
-    <p className="small muted">使用当前已通过的A03交集，生成两分支两轮结果及同源图表；保留历史，完成后等待复核。</p>
+    <p className="small muted">使用当前已通过的 A03 交集，生成两分支两轮结果和图表；保留历史，完成后等待复核。</p>
     <Button type="primary" disabled={!info.enabled} loading={busy} onClick={start}>{info.expected_a04 ? '重新计算A04（保留历史）' : '开始计算A04'}</Button>
     {!info.enabled && <Alert style={{ marginTop: 12 }} type="info" message={info.disabled_reason_zh} />}
   </section>;

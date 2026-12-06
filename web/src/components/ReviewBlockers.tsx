@@ -22,7 +22,7 @@ export default function ReviewBlockers({ studyId, blockers, onNavigate }: {
             if (target instanceof HTMLDetailsElement) target.open = true;
             target?.scrollIntoView({ block: 'start' });
           });
-        }}>定位核查区</Button>}
+        }}>定位到核查区</Button>}
         {item.file_key && <Button size="small" href={fileUrl(studyId, item.file_key)}>下载完整清单</Button>}
       </Space>
     </li>)}

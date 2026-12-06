@@ -19,7 +19,7 @@ export default function Venn({ data }: { data: VennData }) {
         <text x="112" y="100" textAnchor="middle" fontSize="16">方剂靶点</text><text x="112" y="137" textAnchor="middle" fontSize="28" fontWeight="700">{data.formula_total}</text>
         <text x="408" y="100" textAnchor="middle" fontSize="16">{data.layout === 'empty_disease' || data.layout === 'empty_both' ? '疾病集合为空' : '疾病靶点'}</text><text x="408" y="137" textAnchor="middle" fontSize="28" fontWeight="700">{data.disease_total}</text>
         <text x="260" y="100" textAnchor="middle" fontSize="16">交集</text><text x="260" y="137" textAnchor="middle" fontSize="28" fontWeight="700">{data.both}</text>
-        <text x="260" y="230" textAnchor="middle" fontSize="13">无重叠部分，具体原因见上方输入核对</text>
+        <text x="260" y="230" textAnchor="middle" fontSize="13">没有重叠部分，原因见上方输入核对</text>
       </svg> : <svg viewBox="0 0 520 250" style={{ width: '100%', maxWidth: 560, display: 'block', margin: '0 auto' }} role="img"
         aria-label={`仅方剂 ${data.formula_only}，交集 ${data.both}，仅疾病 ${data.disease_only}`}>
         {/* 交集单独着色；圆形面积仅用于展示，不按靶点数量比例绘制。 */}

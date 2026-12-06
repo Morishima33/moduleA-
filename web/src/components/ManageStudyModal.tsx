@@ -92,7 +92,7 @@ export default function ManageStudyModal({ open, mode, studyId, title, onClose, 
       {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 12 }} />}
       <Form form={form} layout="vertical" requiredMark>
         {/* 管理人 */}
-        <Form.Item name="operator" label="管理人" rules={[{ required: true, whitespace: true, message: '请填写管理人' }]}>
+        <Form.Item name="operator" label="操作人" rules={[{ required: true, whitespace: true, message: '请填写操作人' }]}>
           <Input placeholder="填写姓名" maxLength={60} />
         </Form.Item>
         {/* 原因 */}

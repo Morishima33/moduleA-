@@ -66,7 +66,7 @@ export default function ReportSummary({ special, studyId, downloadsOnly = false 
               <span className="pill" style={{ background: '#E3F2EA', color: '#17633F' }}>{p.status_zh}</span>
             </div>
           ))}
-          <p className="small muted" style={{ margin: 0 }}>通路图只表示输入基因在通路中的位置，不表示通路被激活或抑制。</p>
+          <p className="small muted" style={{ margin: 0 }}>通路图只表示输入基因在通路中的位置，不代表通路被激活或抑制。</p>
         </section>
       )}
       {/* 报告下载 */}
@@ -89,7 +89,7 @@ export default function ReportSummary({ special, studyId, downloadsOnly = false 
               );
             })}
           </div>
-          <p className="small muted" style={{ margin: '8px 0 4px' }}>两份报告来自同一份结构化结论。文件位置与指纹：</p>
+          <p className="small muted" style={{ margin: '8px 0 4px' }}>两份报告来自同一份结构化结论。文件位置和指纹：</p>
           {/* 每份报告的归档路径与 SHA-256，供追溯 */}
           <ul className="tiny muted" style={{ margin: 0, paddingLeft: 20 }}>
             {files.map((f) => (

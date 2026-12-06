@@ -35,7 +35,7 @@ export default function SystemExports({studyId,info}:{studyId:string;info:System
     {info.current?<Files record={info.current}/>:<>
       {info.expected_run_id&&<p className="small muted" style={{overflowWrap:'anywhere'}}>导出来源：{info.expected_module} · {info.expected_run_id}</p>}
       {!info.enabled&&<Alert type="info" showIcon message={info.blockers.join('；')}/>}
-      <Button type="primary" loading={busy} disabled={!info.enabled||busy} onClick={generate}>生成本批Excel、CSV与图表</Button>
+      <Button type="primary" loading={busy} disabled={!info.enabled||busy} onClick={generate}>生成本批 Excel、CSV 和图表</Button>
     </>}
     {notice&&<Alert type="info" showIcon message={notice}/>}
     {history.length>0&&<Collapse items={[{key:'history',label:'已归档的其他导出',children:

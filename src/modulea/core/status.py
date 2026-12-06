@@ -2,11 +2,6 @@
 
 科学内核（Workflow.view）的原始状态：
 waiting / ready / not_connected / running / stale / failed / awaiting_review / approved / rejected / pending
-前端状态码与原型《模块状态样式一览》一一对应：
-idle(未开始) running(运行中) failed(执行失败) waiting(等待资料) empty(有效空结果)
-review(待你复核) hold(暂存待定) returned(已退回修改) approved(已通过) stale(已失效) published(已发布)
-另有 ready(可以开始)、incomplete(未完整提交)、unavailable(归档未就绪) 三个补充状态。
-
 这里只做“翻译”，不改变任何判断：能否复核、能否交给下游，仍以科学内核为准。
 """
 
@@ -18,15 +13,15 @@ LABELS = {
     "prepared": "准备已归档",
     "execution_confirmed": "执行范围已确认",
     "idle": "未开始",
-    "ready": "可以开始",
-    "running": "运行中",
-    "incomplete": "未完整提交",
-    "failed": "执行失败",
-    "waiting": "等待资料",
-    "empty": "有效空结果",
+    "ready": "已就绪",
+    "running": "正在计算",
+    "incomplete": "结果未保存完整",
+    "failed": "计算失败",
+    "waiting": "待核验",
+    "empty": "已完成，0 条",
     "review": "待你复核",
     "hold": "暂存待定",
-    "returned": "已退回修改",
+    "returned": "已退回",
     "approved": "已通过",
     "stale": "已失效",
     "published": "已发布",
@@ -71,7 +66,7 @@ def map_state(module_id: str, raw: dict, task_active: bool = False) -> ModuleSta
         # 运行没有完整结果：有后台任务在跑就是“运行中”，否则可能是中断留下的未完成运行。
         code = "running" if task_active else "incomplete"
         if code == "incomplete":
-            reason = "该运行尚未完整提交结果；若没有后台任务在执行，可能已中断，需要重新运行"
+            reason = "本次结果未保存完整。查看后台任务，确认进度后再重试。"
     elif state == "stale":
         code, reason = "stale", "上游已产生新版本或批准已变化，本结果不能再交给下游使用"
     elif state == "failed":
@@ -79,7 +74,7 @@ def map_state(module_id: str, raw: dict, task_active: bool = False) -> ModuleSta
     elif state == "awaiting_review":
         code = "waiting" if blocked else ("empty" if empty else "review")
         if blocked:
-            reason = "仍有资料、范围或身份问题未处理，暂不能通过"
+            reason = "请在本页复核区查看未处理的事项和处理入口。"
     elif state == "pending":
         code = "waiting" if blocked else "hold"
     elif state == "rejected":
@@ -96,7 +91,12 @@ def map_state(module_id: str, raw: dict, task_active: bool = False) -> ModuleSta
         blocked = False
     label=LABELS[code]
     if module_id == "A02" and code == "waiting" and summary.get("资料阶段", "").startswith("候选整理"):
-        reason = "范围尚有待核验项，请先保存范围决定，再生成标准化结果。" if summary.get("待范围复核条目数") else "范围决定已保存；尚未生成标准化结果，请在范围表下方完成基因身份核查与标准化，再进行整体复核。"
+        pending_scope = summary.get("待范围复核条目数")
+        if pending_scope:
+            label = "待你决定"
+            reason = f"{pending_scope} 组疾病条目需确认是否属于本病。请查看范围清单。"
+        else:
+            reason = "范围已确认。请在范围表下方核对基因身份并生成标准化结果。"
         if summary.get('protocol_version')=='A02.historical_collection.1':
             reason='本版为历史原件候选；满足A01身份等前置条件后，在“统一执行与续做”中按本批规则标准化。版本例外不代表已批准结果。'
     if module_id=="A05" and code=="waiting" and summary.get("display_version") in ("A05.display.2","A05.display.3"):
@@ -107,7 +107,7 @@ def map_state(module_id: str, raw: dict, task_active: bool = False) -> ModuleSta
         identities=int(summary.get("身份待核验数") or 0)
         if missing:pending.append(f"{missing}个条目中文核译")
         if identities:pending.append(f"{identities}项身份核验")
-        label="等待身份核验" if identities else ("等待中文核译" if missing else "等待确认")
+        label="待核验身份" if identities else ("待核对译名" if missing else "待你决定")
         reason="需完成："+ "、".join(pending)+"；请在标题下方处理，随后独立复核A05结果"
     return ModuleState(code, label, reason, state, empty, blocked, can_review)
 

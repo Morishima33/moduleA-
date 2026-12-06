@@ -22,7 +22,7 @@ export default function DockingScoreMatrix({columns,rows,heatmap=false,label='�
           {row.labelEn&&row.labelEn!==(row.labelZh||row.label)&&<div style={{fontSize:10,color:'#586B75',maxWidth:280}}>{row.labelEn}</div>}
         </td>
         {columns.map(c=>{const cell=row.cells.find(v=>v.targetId===c.id);
-          if(!cell)return <td key={c.id} title="本批组合记录缺失，请核查归档" style={{padding:8,border:'1px solid #DCE1E5'}}>记录缺失</td>;
+          if(!cell)return <td key={c.id} title="本批组合记录缺失，请核对归档" style={{padding:8,border:'1px solid #DCE1E5'}}>记录缺失</td>;
           return <td key={c.id} title={cell.tooltip} style={{textAlign:'center',padding:8,border:'1px solid #DCE1E5',
             background:heatmap?cell.color:undefined,color:heatmap?cell.textColor:undefined}}>
             {cell.displayScore??(cell.score===null?'NA':cell.score.toFixed(2))}

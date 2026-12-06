@@ -24,7 +24,7 @@ def context(view, result=None):
 
     def review():
         """保留独立人工复核入口，权限完全沿用原复核栏。"""
-        add("review", "整体复核", "module-review-panel", "核对结果后填写复核决定、复核人和依据；能否通过以复核栏为准。")
+        add("review", "整体复核", "module-review-panel", "核对结果后，填写决定、复核人和依据。")
 
     approved = bool(view["review"]["already_approved"])
     current = "review"
@@ -95,8 +95,8 @@ def context(view, result=None):
     elif mid == "A03":
         if view["state"]["code"] == "stale":
             link("updated_inputs", "先复核新版输入", "A02", "A03上游已更新，请先核对当前A01/A02并完成新版本复核；旧交集不代表当前疾病集合。")
-        add("sets", "核对两侧靶点与交集", "module-results", "核对方剂靶点T、疾病靶点D和交集数量及维恩图。")
-        add("ranking", "查看成分关联排名", "module-details", "查看交集基因及成分关系明细；对接成分名单在独立选择页确认。")
+        add("sets", "核对两侧靶点与交集", "module-results", "查看方剂靶点、疾病靶点、交集数量和维恩图。")
+        add("ranking", "查看成分关联排名", "module-details", "查看每个成分关联的交集靶点。对接名单在主候选页确认。")
         review()
         link("ppi", "查看A04网络分析", "A04", "A03通过后，A04与A05可并行推进，各自独立复核。")
         link("enrichment", "查看A05功能富集", "A05", "GO与KEGG使用同一已确认交集，不必等待A04完成。")
@@ -114,8 +114,8 @@ def context(view, result=None):
             current = 'selection'
     elif mid == "A04":
         add("run", "检查输入并计算PPI", "module-ppi-run" if view.get("ppi_run") else "module-status", "使用已通过的A03交集；需要计算时明确点击A04计算按钮，后台完成后再复核。")
-        add("identity", "核查网络身份例外", "module-focus", "先处理本轮列出的身份问题；没有例外时继续查看网络结果。")
-        add("network", "查看网络与两轮排名", "module-results", "分别核对Degree与BC＋CC分支、网络图及完整候选排名。")
+        add("identity", "核对基因身份", "module-focus", "查看待核基因及其查询证据。")
+        add("network", "查看网络与两轮排名", "module-results", "查看 Degree、BC＋CC 的候选排名和网络图。")
         review()
         if view.get("docking_candidates"):
             add("candidates", "核对对接候选分组", "a06-candidate-groups", "复核A04后，查看或明确生成A/B候选分组；不自动运行对接。")
@@ -178,7 +178,7 @@ def context(view, result=None):
         link("preparation", "查看本批准备依据", "A06_PREP", "先核对同批成分、受体、位点与适用范围，严格质控和扩展用途分别查看。")
         trial = view.get("docking_trial")
         score_target = "a06-trial" if trial else "module-docking-matrix" if view.get("docking_review") else "module-results"
-        add("scores", "核对评分矩阵与NA", score_target, "查看Top-1原始评分、重点热图和完整结合能表；失败保留NA，运行中查看后台任务。")
+        add("scores", "核对评分矩阵和 NA", score_target, "查看 Top-1 原始评分、热图和完整矩阵。NA 表示未得到评分。")
         if trial:
             add("trial", "核对试算用途与记录", "a06-trial", "仅扩展试算显示此步骤；集中核查保存与正式A06复核为两个独立关口。")
         review()

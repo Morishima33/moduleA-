@@ -102,7 +102,7 @@ export default function BatchReviewModal({ open, studyId, current, otherId, onCl
     <Modal open={open} title={`${views.map((v) => v.module.module_id).join(' 与 ') || current.module.module_id + ' 与 ' + otherId} 一起提交复核`}
       okText="一次保存两项决定" cancelText="取消" onOk={submit} onCancel={onClose} confirmLoading={saving}
       okButtonProps={{ disabled: !other }} width="min(880px, 96vw)" destroyOnClose>
-      <p className="small muted" style={{ marginTop: 0 }}>两项分别留下独立复核记录；任一项版本冲突或决定不合法时整批不保存。两项都通过后，后台会自动生成交集并停在交集复核关口。</p>
+      <p className="small muted" style={{ marginTop: 0 }}>两侧分别留存复核记录。版本冲突或决定无效时，请核对后重试。新版个性化研究用 A03 的集中入口生成交集。</p>
       {loadError && <Alert type="error" showIcon message={loadError} />}
       {!other && !loadError ? (
         <Skeleton active />

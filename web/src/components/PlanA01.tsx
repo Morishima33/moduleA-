@@ -27,7 +27,7 @@ export default function PlanA01({ studyId, info }: { studyId: string; info: Plan
     finally { setBusy(false); }
   }
   return <section className="card" id="plan-a01-tasks">
-    <h2>按本研究方案获取与整理三库</h2>
+    <h2>按本研究方案获取和整理三库</h2>
     <p>本批 TCMSP 门槛：OB ≥ {info.parameters.ob_min ?? '待保存方案'}%，DL ≥ {info.parameters.dl_min ?? '待保存方案'}。HERB 不附加 OB/DL；BATMAN 仅采用 known 关系。</p>
     <Alert type="info" showIcon message={info.message_zh}/>
     <p>尚缺原件：{info.missing_databases.join('、') || '三库原件均已归档，仍须科学整理校验'}</p>
@@ -39,14 +39,14 @@ export default function PlanA01({ studyId, info }: { studyId: string; info: Plan
       <Checkbox checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}>已核对当前方案和所选资料，确认执行本次操作；结果另行整体复核</Checkbox>
       <Space wrap>
         <Button type="primary" loading={busy} disabled={!info.acquire_enabled || !databases.length || !confirmed || !reason.trim()}
-          onClick={()=>submit('acquire')}>按本方案获取所选库</Button>
+          onClick={()=>submit('acquire')}>按方案获取所选库</Button>
         <Button loading={busy} disabled={!info.publish_enabled || !confirmed || !reason.trim()}
-          onClick={()=>submit('publish')}>按本方案整理并生成待复核结果</Button>
+          onClick={()=>submit('publish')}>按方案整理并生成待复核结果</Button>
       </Space>
       {info.acquire_blockers.length>0 && <Alert type="warning" message={'获取条件：'+info.acquire_blockers.join('；')}/>}
       {info.publish_blockers.length>0 && <Alert type="warning" message={'整理条件：'+info.publish_blockers.join('；')}/>}
       {notice && <Alert type={notice.error?'error':'info'} showIcon message={notice.text}/>}
-      <Collapse items={[{key:'binding',label:'查看本批方案及来源指纹',children:<p style={{overflowWrap:'anywhere'}}>方案：{info.expected_plan_id || '未保存'}<br/>参数指纹：{info.parameter_hash || '未保存'}<br/>原件清单：{info.expected_staging || '未提供'}</p>}]}/>
+      <Collapse items={[{key:'binding',label:'查看本批方案与来源指纹',children:<p style={{overflowWrap:'anywhere'}}>方案：{info.expected_plan_id || '未保存'}<br/>参数指纹：{info.parameter_hash || '未保存'}<br/>原件清单：{info.expected_staging || '未提供'}</p>}]}/>
     </div>
   </section>;
 }

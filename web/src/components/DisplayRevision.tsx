@@ -23,7 +23,7 @@ function RevisionFigure({ figure }: { figure: DisplayRevisionFigure }) {
   const [failed, setFailed] = useState(false);
   return <figure className="display-revision-figure">
     <h3>{figure.label_zh}</h3>
-    {failed ? <Alert type="error" showIcon message="图像未能加载，请刷新核对本批来源或打开图像查看错误。" /> :
+    {failed ? <Alert type="error" showIcon message="图像未加载，请刷新并核对本批来源，或打开图像查看错误。" /> :
       <img src={apiUrl(figure.image_url)} alt={figure.label_zh} loading="lazy" decoding="async" onError={() => setFailed(true)} />}
     <figcaption>{figure.caption_zh}</figcaption>
     <div className="display-revision-files">
@@ -54,7 +54,7 @@ function RevisionTable({ table }: { table: DisplayRevisionTable }) {
           render: (value: unknown) => <span className="display-revision-cell" title={valueText(value)}>{valueText(value)}</span>,
         }))}
         pagination={{ defaultPageSize: 10, pageSizeOptions: [10, 25, 50], showSizeChanger: true, showTotal: total => `当前预览 ${total} 条` }}
-        scroll={{ x: 'max-content' }} locale={{ emptyText: '本表没有可展示记录，请核对本批说明与完整附件。' }} />
+        scroll={{ x: 'max-content' }} locale={{ emptyText: '本表没有可展示记录，请核对本批说明和完整附件。' }} />
     </div>
     <RevisionFiles files={table.downloads} />
   </section>;
@@ -125,7 +125,7 @@ function RevisionForm({ studyId, info }: { studyId: string; info: DisplayRevisio
         onChange={event => { setNote(event.target.value); setConfirmed(false); }} />
     </div>
     <Checkbox checked={confirmed} disabled={busy || !info.enabled}
-      onChange={event => setConfirmed(event.target.checked)}>我确认仅另存同批图表与译名展示，保留原始结果和历史附件。</Checkbox>
+      onChange={event => setConfirmed(event.target.checked)}>我确认只另存同批图表和译名，保留原始结果与历史附件。</Checkbox>
     <div><Button htmlType="submit" type="primary" loading={busy} disabled={!canSubmit}>更新图表与译名</Button></div>
     {notice && <Alert type={notice.failed ? 'error' : 'info'} showIcon message={notice.text} />}
   </form>;
@@ -145,10 +145,10 @@ export default function DisplayRevision({ studyId, moduleId, info }: { studyId: 
   return <section id="display-revision" className="card stack display-revision" aria-label="同批图表与译名">
     <div>
       <h2>同批图表与译名</h2>
-      <p>另存本批图表、双语术语表与核译依据，原始统计、评分和历史附件均可追溯。展示修订不代表科研复核通过。</p>
+      <p>另存本批图表、双语术语表和核译依据；原始统计、评分和历史附件可追溯。展示修订不代表科研复核通过。</p>
     </div>
-    {current && !matching && <Alert type="warning" showIcon message="已有展示修订对应历史来源，本页继续显示当前原始结果。"
-      description="请先核对当前资料与阻断说明，再明确更新图表与译名。" />}
+    {current && !matching && <Alert type="warning" showIcon message="有展示修订对应历史来源，本页继续显示当前原始结果。"
+      description="请先核对当前资料和阻断说明，再更新图表与译名。" />}
     {scoped && !current?.matches_input && <Alert type="info" showIcon message="沿用本模块已登记图表" description={scoped.note_zh} />}
     {matching && <>
       <p className="small muted">修订保存于 {fmtTime(matching.created_at)}</p>

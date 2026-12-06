@@ -147,7 +147,7 @@ export default function App() {
     return (
       <Result
         status="warning"
-        title="无法连接本机工作台服务"
+        title="连不上本机工作台"
         subTitle={sessionError}
         extra={<Button type="primary" onClick={() => window.location.reload()}>重新连接</Button>}
       />
@@ -166,9 +166,9 @@ export default function App() {
               <circle cx="13" cy="19" r="3" />
               <path d="M9.5 9.8 11.4 16.4M16.5 9.8 14.6 16.4M10 8h6" />
             </svg>
-            <span>ModuleA 研究工作台</span>
+            <span>Module A 研究工作台</span>
           </a>
-          <nav className="crumbs" aria-label="位置">
+          <nav className="crumbs" aria-label="当前位置">
             <a href={hrefFor({ page: 'home' })}>研究列表</a>
             {/* 研究页时显示研究名 */}
             {route.page === 'study' && crumb && (
@@ -185,7 +185,7 @@ export default function App() {
               {inbox.status === 'ready' && <Badge count={inbox.items.length} showZero color="#C76E00" style={{ marginLeft: 6 }} />}
             </Button>
             {route.page === 'study' && <Button disabled={!session?.capabilities.create_study} onClick={() => setNewStudyOpen(true)}>新建研究</Button>}
-            {route.page === 'study' && route.moduleId === 'A06_PREP' && <Button href={hrefFor({page: 'plan-pockets', studyId: route.studyId})}>新版口袋核查</Button>}
+            {route.page === 'study' && route.moduleId === 'A06_PREP' && <Button href={hrefFor({page: 'plan-pockets', studyId: route.studyId})}>核对预测口袋</Button>}
             {/* 后台任务入口；有活动任务时显示数量 */}
             <Button icon={<UnorderedListOutlined />} onClick={() => openTasks()}>
               后台任务

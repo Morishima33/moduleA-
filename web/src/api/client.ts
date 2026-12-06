@@ -64,7 +64,7 @@ async function sendRequest<T>(method: 'GET' | 'POST', path: string, body?: unkno
     res = await fetch(API_BASE + path, { method, headers, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body) });
   } catch {
     // 网络层失败（服务未启动等）
-    throw new ApiError(0, 'NETWORK', '无法连接本机服务，请确认工作台服务仍在运行', true);
+    throw new ApiError(0, 'NETWORK', '连不上本机服务，请确认工作台仍在运行', true);
   }
   const text = await res.text(); // 先取文本，避免空正文解析出错
   let data: unknown = null; // 解析后的数据

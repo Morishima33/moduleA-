@@ -58,7 +58,7 @@ export default function RescuePresentationResults({data,preloaded}:{data:SystemR
         throw new Error('返回图表与所选版本不同，请重新读取。');
       }
       // 客户端可能共用同URL在途GET；较早回包不能推翻新目录的适用状态。
-      if(revision.matches_input!==selected.matches_input)throw new Error('图表适用状态已更新，请刷新图表版本。');
+      if(revision.matches_input!==selected.matches_input)throw new Error('图表适用状态已更新，请刷新版本。');
       setDisplay(value);
     }).catch(cause=>{if(active)setError(errorText(cause));})
       .finally(()=>{if(active)setLoading(false);});
@@ -98,14 +98,14 @@ export default function RescuePresentationResults({data,preloaded}:{data:SystemR
       {revision&&<p className="small muted">中文名称记录 {revision.name_counts.chinese} 条，其中 {revision.name_counts.source_term_only} 条仅为原来源术语；
         保留原专名 {revision.name_counts.original_proper_name} 条。名称记录数不代表已核实的独立结构数。</p>}
       {revision&&!revision.matches_input&&<Alert type="warning" showIcon message="当前查看历史图表修订，仅供追溯；不代表当前输入或科研复核已通过。"/>}
-      {choice===''&&<p className="small muted">正在查看原始科学附件。双语图表会独立保留，原评分、NA和历史文件保持。</p>}
+      {choice===''&&<p className="small muted">正在查看原始科学附件。双语图表独立保留，原评分、NA 和历史文件不变。</p>}
       {catalog?.enabled&&<div style={{marginTop:12}}>
         <Space wrap style={{maxWidth:'100%'}}>
           <Input aria-label="图表登记人" placeholder="登记人" value={author} onChange={event=>setAuthor(event.target.value)} style={{width:180}}/>
           <Input aria-label="图表修订说明" placeholder="修订说明" value={note} onChange={event=>setNote(event.target.value)} style={{width:280,maxWidth:'100%'}}/>
           <Button size="small" loading={submitting} disabled={!author.trim()||!note.trim()} onClick={generate}>生成本批双语图表</Button>
         </Space>
-        <p className="small muted">只整理本批已有结果；不重新对接，不生成Word，不提交科研复核。</p>
+        <p className="small muted">只整理本批已有结果；不重新对接，不生成 Word，不提交复核。</p>
       </div>}
       {catalog&&!catalog.enabled&&!catalog.current&&<p className="small muted">{catalog.blockers_zh.join('；')}</p>}
       {error&&<Alert type="error" showIcon message={error}/>}

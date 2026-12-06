@@ -86,10 +86,10 @@ export default function DockingArtifacts({studyId, info}: {studyId: string; info
     </Space>},
   ];
   return <section className="card stack" aria-label="对接出图与图片上传">
-    <h2 style={{margin: 0}}>对接出图包与结果图片</h2>
+    <h2 style={{margin: 0}}>出图包和结果图片</h2>
     {error && <Alert type="error" showIcon message={error}/>}
     {!info.enabled && <Alert type="info" message={info.disabled_reason_zh}/>}
-    <p style={{margin: 0}}>选择成分和受体，精准定位需要的组合。出图包包含同源姿势、合并PDB、PyMOL会话、输入及参数。</p>
+    <p style={{margin: 0}}>选择成分和受体，定位需要的组合。出图包含同源姿势、合并 PDB、PyMOL 会话、输入和参数。</p>
     <div style={{display: 'flex', gap: 12, flexWrap: 'wrap'}}>
       <div style={{flex: '1 1 220px', minWidth: 0}}>
         <label htmlFor="drawing-compound">成分</label>
@@ -131,8 +131,8 @@ export default function DockingArtifacts({studyId, info}: {studyId: string; info
       <Space wrap>{info.bundles.map(b => <Button key={b.artifact_id} href={b.url}>{b.name_zh}</Button>)}</Space>}]} />}
     <p className="small muted" style={{margin: 0}}>本轮可选择原始评分≤−8的{info.eligible_count}组。
       选择和加入队列不会启动计算；点击生成按钮后才制作对应组合，已有包直接复用。双星号标记不表示统计显著性。</p>
-    <h3 style={{margin: '8px 0 0'}}>上传分子对接结果图片</h3>
-    <p className="small muted" style={{margin: 0}}>上传本批数据制作的PNG/JPEG（≤16MiB），单组图片须选择对应成分和受体。</p>
+    <h3 style={{margin: '8px 0 0'}}>上传对接结果图片</h3>
+    <p className="small muted" style={{margin: 0}}>上传用本批数据制作的 PNG/JPEG（≤16 MiB）；单组图片须选择对应成分和受体。</p>
     <Space wrap>
       <Select aria-label="图片对应范围" value={uploadMode} disabled={locked} onChange={setUploadMode}
         style={{width: 190}} options={[{value: 'single', label: '指定成分与受体'}, {value: 'batch', label: '本批综合图'}]}/>
@@ -155,7 +155,7 @@ export default function DockingArtifacts({studyId, info}: {studyId: string; info
     </div>}
     <p className="small" style={{margin: 0}}>当前上传对象：{uploadMode === 'batch' ? '本批综合图' :
       uploadPair ? `${uploadPair.compound_name_zh} × ${uploadPair.target_zh}` : '请选择成分和受体'}</p>
-    <Input.TextArea aria-label="图片说明" placeholder="图片内容与用途说明" value={caption} maxLength={2000}
+    <Input.TextArea aria-label="图片说明" placeholder="图片内容和用途" value={caption} maxLength={2000}
       disabled={locked} onChange={e => setCaption(e.target.value)}/>
     <Space wrap>
       <input ref={input} aria-label="选择对接结果图片" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"

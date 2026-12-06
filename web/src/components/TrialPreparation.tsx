@@ -19,12 +19,12 @@ export function PreparationSource({info}:{info:TrialPreparationInfo}){
  const [open,setOpen]=useState(false);
  return <><Button onClick={()=>setOpen(true)}>查看核查来源</Button><Modal title="已有核查来源" open={open} onCancel={()=>setOpen(false)} footer={<Button onClick={()=>setOpen(false)}>关闭</Button>}>
   <Descriptions column={1} size="small" items={[
-   {key:'reviewer',label:'原试算核查人',children:info.reviewer},
+   {key:'reviewer',label:'原试算核验人',children:info.reviewer},
    {key:'time',label:'原核查时间',children:fmtTime(info.reviewed_at)},
    {key:'note',label:'原核查说明',children:info.note},
-   {key:'formal',label:'关联的A06确认记录',children:`${info.a06_reviewer} · ${fmtTime(info.a06_reviewed_at)}`},
-   {key:'run',label:'所关联A06',children:<span style={{overflowWrap:'anywhere'}}>{info.a06_run_id}</span>},
-  ]}/><p>本页沿用已有核查，关联记录不新增人工批准，也不改变历史严格质控。</p><Button href={info.source_url}>下载原核查记录</Button>
+   {key:'formal',label:'关联的 A06 确认记录',children:`${info.a06_reviewer} · ${fmtTime(info.a06_reviewed_at)}`},
+   {key:'run',label:'所关联 A06',children:<span style={{overflowWrap:'anywhere'}}>{info.a06_run_id}</span>},
+  ]}/><p>本页沿用已有核查，关联记录不新增批准，也不改变历史严格质控。</p><Button href={info.source_url}>下载原核查记录</Button>
  </Modal></>;
 }
 
@@ -32,9 +32,9 @@ export function PreparationSource({info}:{info:TrialPreparationInfo}){
 export default function TrialPreparation({info,label,guide}:{info:TrialPreparationInfo;label:string;guide?:ReactNode}){
  const receptorColumns=[
   {title:'受体',key:'gene',width:110,render:(_:unknown,r:TrialPreparationInfo['receptors'][number])=><><strong>{r.symbol}</strong><div className="tiny muted">{r.target_id}</div></>},
-  {title:'A/B梯队',dataIndex:'candidate_grade',width:80},
+  {title:'A/B 梯队',dataIndex:'candidate_grade',width:80},
   {title:'实际采用结构',dataIndex:'structure_id',width:115},
-  {title:'位点／搜索方式',key:'mode',width:140,render:(_:unknown,r:TrialPreparationInfo['receptors'][number])=>modes[r.mode]||r.mode},
+  {title:'位点·搜索方式',key:'mode',width:140,render:(_:unknown,r:TrialPreparationInfo['receptors'][number])=>modes[r.mode]||r.mode},
   {title:'准备及修补说明',key:'preparation',width:250,render:(_:unknown,r:TrialPreparationInfo['receptors'][number])=><>{r.processing_zh||r.reason_zh}{r.repair&&<div className="small">新增侧链原子 {r.repair.added_atoms.length} 个；原重原子坐标{r.repair.original_coordinates_unchanged?'保持':'未验证'}。</div>}</>},
   {title:'适用范围',key:'scope',width:125,render:()=> <><Tag color="blue">扩展试算</Tag><div className="small">严格等级见历史证据</div></>},
   {title:'证据',key:'evidence',width:160,render:(_:unknown,r:TrialPreparationInfo['receptors'][number])=><Collapse size="small" items={[{key:r.target_id,label:'查看证据',children:<>
@@ -62,7 +62,7 @@ export default function TrialPreparation({info,label,guide}:{info:TrialPreparati
    <p className="tiny muted" style={{overflowWrap:'anywhere'}}>关联A06：{info.a06_run_id}<br/>同批试算：{info.trial_id}<br/>准备关联：{info.link_id} · {fmtTime(info.created_at)}</p>
    <p><PreparationSource info={info}/>{' '}<Button type="primary" href={info.result_url}>{info.active?'前往已确认A06结果':'查看关联A06版本'}</Button></p>
   </section>
-  {info.active&&<><section className="card" id="trial-preparation-receptors"><h2>15受体准备表</h2><p className="small muted">横向滚动查看适用范围与证据，纵向查看完整15项。</p><Table rowKey="target_id" size="small" pagination={false} scroll={{x:1080,y:640}} columns={receptorColumns} dataSource={info.receptors}/></section>
+  {info.active&&<><section className="card" id="trial-preparation-receptors"><h2>15 受体准备表</h2><p className="small muted">横向滚动查看适用范围和证据，纵向查看全部 15 项。</p><Table rowKey="target_id" size="small" pagination={false} scroll={{x:1080,y:640}} columns={receptorColumns} dataSource={info.receptors}/></section>
    <section className="card" id="trial-preparation-compounds"><h2>成分准备资料</h2><Table rowKey="compound_id" size="small" pagination={false} scroll={{x:700}} columns={compoundColumns} dataSource={info.compounds}/></section></>}
   <Collapse items={[{key:'strict-history',label:'历史严格准备与质控',children:<><p className="small">旧{info.history_rows.length}受体方案及失败、待补记录原样留存。历史运行：{info.legacy_run_id}。</p><Table rowKey={(_,i)=>String(i)} size="small" pagination={false} scroll={{x:850}} columns={historyColumns} dataSource={info.history_rows}/></>}]} />
  </div>;

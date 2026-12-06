@@ -92,7 +92,7 @@ export default function SystemRescueResults({data}:{data:SystemRescueDisplay}) {
     {data.downloads.length>0 && <Space wrap style={{marginBottom:14}}>{data.downloads.map(file=><Button key={file.url} size="small" href={file.url}>{file.label_zh}</Button>)}</Space>}
 
     <h3 style={{fontSize:16}}>焦点热图</h3>
-    <p className="small muted">初始显示有成功评分的对象。选择只改变本图范围；完整组合、NA和归档图件保留。</p>
+    <p className="small muted">初始只显示有成功评分的对象。选择只改变本图范围；完整组合、NA 和归档图件保留。</p>
     {data.focus_url&&<div style={{display:'flex',flexWrap:'wrap',gap:12,marginBottom:12}}>
       <label style={{display:'flex',flexDirection:'column',gap:4,flex:'1 1 280px',minWidth:0}}>显示成分
         <Select aria-label="焦点热图显示成分" mode="multiple" value={compounds} onChange={setCompounds} optionFilterProp="label"
@@ -126,7 +126,7 @@ export default function SystemRescueResults({data}:{data:SystemRescueDisplay}) {
       {picked.reason_zh && <p>原因：{picked.reason_zh}</p>}
       <p className="small muted">成分编号：{picked.compound_id}；受体编号：{picked.target_id}</p>
       {!picked.evidence_url&&(picked.downloads.length>0 ? <Space wrap>{picked.downloads.map(file=><Button size="small" key={file.url} href={file.url}>{file.label_zh}</Button>)}</Space>
-        : <p className="small muted">本格未提供可核对的独立附件链接；原因与完整结果可在本批明细中核对。</p>)}
+        : <p className="small muted">本格没有可核对的独立附件链接；原因和完整结果可在本批明细中核对。</p>)}
       {picked.evidence_url&&!evidence&&!evidenceError&&<p role="status">正在核对原始执行与构象…</p>}
       {evidenceError&&<Alert type="error" showIcon message={evidenceError}/>}
       {evidence&&<>
@@ -150,7 +150,7 @@ export default function SystemRescueResults({data}:{data:SystemRescueDisplay}) {
 
     <h3 style={{fontSize:16}}>完整矩阵（{data.table.rows.length}×{data.table.columns.length}）</h3>
     <Matrix matrix={data.table} label="补救完整评分矩阵" onPick={setPicked}/>
-    <p className="small muted">图中显示小数为便于阅读的格式；点击格子或下载完整CSV可核对原始精度。</p>
+    <p className="small muted">图中小数是为便于阅读的格式；点击格子或下载完整 CSV 可核对原始精度。</p>
     <Collapse items={[{key:'preparation',label:'受体准备状态与剩余NA原因',children:<div style={{overflowX:'auto',maxWidth:'100%'}}>
       <table aria-label="受体补救准备明细" style={{borderCollapse:'collapse',width:'100%',fontSize:13}}>
         <thead><tr>{['受体','实际状态','准备类别','依据或NA原因'].map(text=><th key={text} style={{padding:8,textAlign:'left'}}>{text}</th>)}</tr></thead>

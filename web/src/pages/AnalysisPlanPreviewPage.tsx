@@ -23,7 +23,7 @@ export default function AnalysisPlanPreviewPage() {
     setError('');
     api.analysisParameters().then(data => {
       if (!active) return;
-      if (!data.preview?.preview_only) throw new Error('当前服务尚未加载参数预览，请使用本次交付的独立预览地址。');
+      if (!data.preview?.preview_only) throw new Error('本机服务未提供参数预览，请确认已启动支持预览的版本。');
       setCatalog(data);
       setValues(Object.fromEntries(Object.entries(data.parameters).map(([key, field]) => [key, field.default])));
     }).catch(e => { if (active) setError(errorText(e)); });
@@ -37,7 +37,7 @@ export default function AnalysisPlanPreviewPage() {
   }
 
   if (!catalog) return <main className="home">
-    <h1>新建研究 · 参数预览</h1>
+    <h1>参数预览（不建档）</h1>
     {error ? <Alert type="error" showIcon message={error} action={<Button onClick={() => setReloadTick(n => n + 1)}>重试</Button>} /> : <Skeleton active />}
   </main>;
 
@@ -94,22 +94,22 @@ export default function AnalysisPlanPreviewPage() {
         onChange={v => change(key, v === null ? '' : v)} addonAfter={definition.unit || undefined} />;
     }
     return <div className={'plan-field' + (inactive ? ' inactive' : '')} key={key} data-parameter={key}>
-      <label>{definition.label}{inactive && <span className="small muted">（仅A/B模式）</span>}</label>
+      <label>{definition.label}{inactive && <span className="small muted">（仅 A/B 模式）</span>}</label>
       {control}<div className="small muted plan-field-help">{detail?.help_zh}</div>
     </div>;
   }
 
   return <main className="home plan-preview-page">
     <div className="plan-page-heading">
-      <div><Tag color="gold">第一部分 · 独立预览</Tag><h1>新建研究 · 分析方案与参数</h1>
-        <p className="muted">先选择分析方式，再查看或调整参数。每项研究将使用自己独立的方案与资料。</p></div>
+      <div><Tag color="gold">独立预览</Tag><h1>分析方案与参数</h1>
+        <p className="muted">先选分析方式，再看参数。每项研究使用自己的方案和资料。</p></div>
       <Button href={hrefFor({page: 'home'})}>返回研究列表</Button>
-      <Button type="primary" href={hrefFor({page:'new-plan-study'})}>进入标准／个性化建档</Button>
+      <Button type="primary" href={hrefFor({page:'new-plan-study'})}>进入标准或个性化建档</Button>
     </div>
     <Alert type="info" showIcon message={catalog.preview.message_zh} />
 
     <section className="card plan-mode-section" aria-label="分析方式">
-      <div className="plan-section-heading"><h2>1. 选择分析方式</h2><span className="small muted">旧固定流程继续保留</span></div>
+      <div className="plan-section-heading"><h2>1. 选择分析方式</h2><span className="small muted">可继续使用固定流程</span></div>
       <Radio.Group className="plan-mode-options" value={mode} onChange={e => { invalidate(); setMode(e.target.value); }}>
         <div className={'plan-mode-card' + (mode === 'standard' ? ' selected' : '')}>
           <Radio value="standard"><strong>标准自动版</strong><Tag color="cyan">默认方案</Tag></Radio>
@@ -122,15 +122,15 @@ export default function AnalysisPlanPreviewPage() {
       </Radio.Group>
     </section>
 
-    <section className="plan-summary-strip" aria-label="当前目标范围">
-      <div><span className="small muted">目标热图</span><strong>{String(displayed['a06.component_count'])} × {String(displayed['a06.receptor_count'])}</strong></div>
-      <div><span className="small muted">边界处理</span><b>保留并列，不足按实际</b></div>
-      <div><span className="small muted">对接包</span><b>结果后按所选组合生成</b></div>
-      <p className="small muted">这里是目标范围；实际成分数、受体数和NA由真实数据及质控决定。</p>
+    <section className="plan-summary-strip" aria-label="设定目标">
+      <div><span className="small muted">目标热图规模</span><strong>{String(displayed['a06.component_count'])} × {String(displayed['a06.receptor_count'])}</strong></div>
+      <div><span className="small muted">边界处理</span><b>保留并列；不足时按实际数量。</b></div>
+      <div><span className="small muted">出图包</span><b>结果生成后，按你选的组合出图。</b></div>
+      <p className="small muted">这是设定目标；实际成分数、受体数和 NA 由真实数据和质控决定。</p>
     </section>
 
     <section className="card plan-parameter-section">
-      <div className="plan-section-heading"><h2><SlidersOutlined /> 2. 查看与调整详细参数</h2><Tag>{mode === 'standard' ? '标准参数只读' : '当前允许调整'}</Tag></div>
+      <div className="plan-section-heading"><h2><SlidersOutlined /> 2. 查看与调整参数</h2><Tag>{mode === 'standard' ? '标准参数只读' : '当前允许调整'}</Tag></div>
       <div className="plan-parameter-layout">
         <nav className="plan-group-nav" aria-label="参数分组">
           {catalog.preview.groups.map(group => <button key={group.key} type="button" onClick={() => setGroupKey(group.key)}
@@ -151,17 +151,17 @@ export default function AnalysisPlanPreviewPage() {
       </div>
     </section>
 
-    <Collapse className="plan-fixed-rules" items={[{key: 'fixed', label: '固定研究规则（只读，不作为可调参数）', children: <ul>{catalog.preview.fixed_rules_zh.map(rule => <li key={rule}>{rule}</li>)}</ul>}]} />
-    {error && <Alert type="error" showIcon message="方案尚未通过校验" description={error} />}
-    {checked && <Alert type="success" showIcon icon={<CheckCircleOutlined />} message="当前预览方案已通过参数校验" description={<>
-      <div>仅校验通过，尚未保存为研究方案或启动计算。</div>
+    <Collapse className="plan-fixed-rules" items={[{key: 'fixed', label: '固定规则（只读，不可调整）', children: <ul>{catalog.preview.fixed_rules_zh.map(rule => <li key={rule}>{rule}</li>)}</ul>}]} />
+    {error && <Alert type="error" showIcon message="方案未通过校验" description={error} />}
+    {checked && <Alert type="success" showIcon icon={<CheckCircleOutlined />} message="预览方案通过参数校验" description={<>
+      <div>仅完成校验，未保存方案，也未启动计算。</div>
       {checked.warnings.map(warning => <div key={warning.code}>{warning.message_zh}</div>)}
       <div className="small mono" style={{overflowWrap: 'anywhere'}}>方案指纹：{checked.parameter_hash}</div>
     </>} />}
     <div className="card plan-preview-actions">
-      <span className="small muted">预览参数不会带入旧固定流程的新建窗口。</span>
+      <span className="small muted">预览参数不会带入旧流程的新建窗口。</span>
       <div><Button onClick={() => { invalidate(); setValues(defaults); }}>恢复默认参数</Button>
-        <Button type="primary" loading={checking} onClick={() => void validate()}>校验当前方案</Button>
+        <Button type="primary" loading={checking} onClick={() => void validate()}>校验方案</Button>
         <Button icon={<DownloadOutlined />} disabled={!checked} onClick={download}>下载预览方案</Button></div>
     </div>
   </main>;

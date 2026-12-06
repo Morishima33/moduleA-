@@ -19,10 +19,10 @@ def context(workflow, manifest, module_id, run, result, stale=False):
             if current_id and parents.get(parent) and current_id != parents[parent]:
                 current = workflow.result(manifest, current_id)
                 total = (current or {}).get("summary", {}).get("标准化基因数")
-                current_note = f"当前{parent}已有{total}个标准化基因" if total is not None else f"当前{parent}已更新资料或范围，尚未重新生成标准化结果"
-                old_note = "旧图中的0不代表当前疾病没有基因。" if result.get("summary", {}).get("疾病靶点数") == 0 else "旧图数字仅对应原输入版本。"
-                info["checks"].append({"kind": "input_update", "level": "warning", "label_zh": "输入已更新，本页是已失效的旧交集",
-                    "detail_zh": current_note + f"。旧A03仍保留原父版本的数字；{old_note}请先完成新{parent}的整体复核，再按原流程生成新A03。", "module_id": parent})
+                current_note = f"当前 {parent} 已有 {total} 个标准化基因" if total is not None else f"当前 {parent} 已更新资料或范围，尚未生成新版标准化结果"
+                old_note = "旧图中的 0 只对应原输入版本。" if result.get("summary", {}).get("疾病靶点数") == 0 else "旧图数字只对应原输入版本。"
+                info["checks"].append({"kind": "input_update", "level": "warning", "label_zh": "输入已更新，本页是已失效的旧交集。",
+                    "detail_zh": current_note + f"。{old_note}请先完成新版 {parent} 的整体复核，再生成新 A03。", "module_id": parent})
     if formula:
         summary = formula.get("summary") or {}
         sources = source_databases("A01", manifest, formula)
@@ -39,7 +39,7 @@ def context(workflow, manifest, module_id, run, result, stale=False):
         }
         if missing:
             info["checks"].append({"level": "warning", "label_zh": "当前方剂结果尚未覆盖三库",
-                "detail_zh": "当前实际来源为" + "、".join(sources) + "；尚未纳入" + "、".join(missing) + "。请在A01补齐本研究来源并整理新版；不能与三库结果直接比较或当作三库已完成。", "module_id": "A01"})
+                "detail_zh": "当前来源为 " + "、".join(sources) + "，尚未纳入 " + "、".join(missing) + "。请在 A01 补齐来源并整理新版，再比较三库结果。", "module_id": "A01"})
         if module_id == "A03":
             pairs = (("方剂靶点数", "标准化基因数"),)
             for child_key, parent_key in pairs:
@@ -59,7 +59,7 @@ def context(workflow, manifest, module_id, run, result, stale=False):
         reason = ""
         if summary.get("标准化基因数") == 0:
             if groups and all(row["scope"] in ("outside", "subtype") for row in groups):
-                reason = f"已取得{summary.get('候选记录数', '—')}条候选记录，但{len(groups)}组疾病范围均被排除或标为不纳入亚型，因此标准化疾病集合为空；这不是数据库没有读取到基因。"
+                reason = f"已取得 {summary.get('候选记录数', '—')} 条候选记录。{len(groups)} 组疾病条目均被排除或标为不纳入亚型，筛选后剩 0 个标准化基因。"
             elif groups and any(row["scope"] == "pending" for row in groups):
                 reason = "仍有待核验的疾病范围记录，尚不能据此判断本病没有基因。"
             else:

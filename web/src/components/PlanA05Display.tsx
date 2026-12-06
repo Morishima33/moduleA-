@@ -38,8 +38,8 @@ export default function PlanA05Display({studyId,info}:{studyId:string;info:PlanA
   setConfirmed(false);setNotice(result.message_zh);app.bumpRefresh();
  }catch(e){setNotice(errorText(e));setConfirmed(false);app.bumpRefresh();}finally{setBusy(false);}}
  return <section className="card" id="plan-a05-display" style={{scrollMarginTop:90}}>
-  <h2>本批A05分类、核译与展示决定</h2><p>{info.message_zh}</p>
-  <p>对象：当前A05已归档显著条目；来源：本批R统计、固定KEGG分类与编号对应核译。图／表按本统计绑定方案截取，完整统计保留。</p>
+  <h2>本批 A05 分类、核译与展示决定</h2><p>{info.message_zh}</p>
+  <p>对象：当前 A05 已归档显著条目；来源：本批 R 统计、固定 KEGG 分类与编号核译。图表按本统计绑定方案截取，完整统计保留。</p>
   {info.blockers.length>0&&<Alert type="warning" showIcon message={info.blockers.join('；')}/>}
   {p&&<>
    <Alert type={p.ready_for_display?'success':'info'} showIcon message={p.ready_for_display?'本次展示决定已保存；A05科学结果仍按原复核栏独立决定':`本批待核译 ${p.missing_translations.length} 项、分类待判断 ${p.unresolved_classifications.length} 项；可明确暂缓并留因，不修改完整统计`}/>
@@ -47,33 +47,33 @@ export default function PlanA05Display({studyId,info}:{studyId:string;info:PlanA
     {title:'类别',dataIndex:'group'},{title:'实际纳入',render:(_,r)=>r.included?'已纳入':'本方案未纳入'},
     {title:'完整显著',dataIndex:'significant_count',render:v=>v??'不适用'},{title:'展示范围',dataIndex:'retained_count',render:v=>v??'不适用'},
     {title:'图／表条目',render:(_,r)=>r.included?`${r.plot_count}／${r.table_count}`:'不适用'}]}/>
-   {p.groups.find(g=>g.group==='KEGG')?.included?<><h3>KEGG完整显著集合的分类与拟排除</h3>
-   <p className="small muted">勾选仅表示本次展示排除，拟排除项不默认勾选。分类待判断请在下表逐项决定；暂缓与排除分别留存。</p>
-   <Table aria-label="本批KEGG分类清单" size="small" rowKey="ID" pagination={{pageSize:8}} scroll={{x:950}} dataSource={rows}
+   {p.groups.find(g=>g.group==='KEGG')?.included?<><h3>KEGG 完整显著集合的分类与拟排除</h3>
+   <p className="small muted">勾选只表示本次展示排除，拟排除项不默认勾选。分类待判断请在下表逐项决定；暂缓和排除分别留存。</p>
+   <Table aria-label="本批 KEGG 分类清单" size="small" rowKey="ID" pagination={{pageSize:8}} scroll={{x:950}} dataSource={rows}
     rowSelection={{selectedRowKeys:excluded,onChange:keys=>{setExcluded(keys.map(String));setConfirmed(false);},getCheckboxProps:r=>({disabled:!enabled||r.classification_status==='uncertain'})}}
-    columns={[{title:'稳定编号／原英文',render:(_,r)=><>{r.ID}<br/>{r.english}</>},{title:'官方分类',dataIndex:'classification_zh'},
+    columns={[{title:'稳定编号/原英文',render:(_,r)=><>{r.ID}<br/>{r.english}</>},{title:'官方分类',dataIndex:'classification_zh'},
      {title:'本批核查依据',dataIndex:'reason_zh'},{title:'分类建议',render:(_,r)=>r.classification_status==='exclude'?'拟排除，待明确选择':r.classification_status==='uncertain'?'待判断':'保留候选机制'},
-     {title:'此前展示决定',render:(_,r)=>r.deferred?'暂缓':r.excluded?'展示排除':'未排除'}]}/></>:<Alert style={{marginTop:12}} type="info" message="本方案未纳入KEGG：本批分类与排除不适用，不表示零显著。"/>}
+     {title:'此前展示决定',render:(_,r)=>r.deferred?'暂缓':r.excluded?'展示排除':'未排除'}]}/></>:<Alert style={{marginTop:12}} type="info" message="本方案未纳入 KEGG：本批分类与排除不适用，不代表零显著。"/>}
    {unknown.length>0&&<><h3>分类待判断逐项决定</h3><Table aria-label="分类待判断决定" size="small" rowKey="ID" pagination={{pageSize:5}} scroll={{x:800}} dataSource={unknown} columns={[
-    {title:'编号／原英文',render:(_,r)=><>{r.ID}<br/>{r.english}</>},
+    {title:'编号/原英文',render:(_,r)=><>{r.ID}<br/>{r.english}</>},
     {title:'明确决定',render:(_,r)=><Select aria-label={`分类决定-${r.ID}`} style={{width:150}} disabled={!enabled} value={choices[r.ID]?.decision} placeholder="尚未决定"
      options={[{value:'retain',label:'保留展示'},{value:'exclude',label:'排除展示'},{value:'defer',label:'留因暂缓'}]} onChange={v=>changeChoice(r,v)}/>},
-    {title:'逐项依据',render:(_,r)=><Input.TextArea aria-label={`分类依据-${r.ID}`} disabled={!enabled||!choices[r.ID]} placeholder="先选择明确决定，再填写依据" rows={2} maxLength={2000} value={choices[r.ID]?.reason??''}
+    {title:'逐项依据',render:(_,r)=><Input.TextArea aria-label={`分类依据-${r.ID}`} disabled={!enabled||!choices[r.ID]} placeholder="请先选择决定，再填写依据" rows={2} maxLength={2000} value={choices[r.ID]?.reason??''}
      onChange={e=>{const text=e.target.value;setChoices(v=>v[r.ID]?({...v,[r.ID]:{...v[r.ID],reason:text}}):v);setConfirmed(false);}}/>}]} /></>}
-   <h3>编号与原英文对应核译</h3><p className="small muted">已有词典核译与本研究明确核译分开保存，均不称为官方中文。缺译可暂存，图表采用原英文并标明待核译；需要使用的条目缺译时展示资料仍待补。</p>
+   <h3>编号与原英文对应核译</h3><p className="small muted">词典核译与本研究核译分开保存，都不称"官方中文"。缺译可暂存，图表用原英文并标明待核译；需使用的条目缺译时展示资料仍待补。</p>
    <Table aria-label="本批条目核译" size="small" rowKey="ID" pagination={{pageSize:5}} scroll={{x:1000}} dataSource={terms} columns={[
-    {title:'编号／原英文',render:(_,r)=><>{r.ID}<br/>{r.english}</>},{title:'当前核译',render:(_,r)=>r.description_zh||'中文待核译'},
+    {title:'编号/原英文',render:(_,r)=><>{r.ID}<br/>{r.english}</>},{title:'当前核译',render:(_,r)=>r.description_zh||'中文待核译'},
     {title:'本研究明确中文',render:(_,r)=><Input.TextArea aria-label={`中文核译-${r.ID}`} disabled={!enabled} rows={2} maxLength={2000} value={translations[r.ID]?.zh??''} onChange={e=>changeTranslation(r,'zh',e.target.value)}/>},
     {title:'核译依据',render:(_,r)=><Input.TextArea aria-label={`核译依据-${r.ID}`} disabled={!enabled} rows={2} maxLength={2000} value={translations[r.ID]?.reason??''} onChange={e=>changeTranslation(r,'reason',e.target.value)}/>}]} />
-   <Collapse style={{marginTop:12}} items={[{key:'tables',label:'查看本批派生图表与完整导出范围',children:<>
+   <Collapse style={{marginTop:12}} items={[{key:'tables',label:'查看本批图表与导出范围',children:<>
     <p>{p.note_zh}</p><p>展示暂缓：{p.deferred_ids.join('、')||'无'}；展示排除：{p.excluded_ids.join('、')||'无'}。原科学统计可从本页追溯／CSV入口获取，派生表单独标识。</p>
     {current?.downloads.filter(v=>v.name.endsWith('.png')).map(v=><div key={v.index} style={{marginBottom:16}}><p><a href={apiUrl(v.url)}>下载 {v.name}</a></p><img loading="lazy" src={apiUrl(v.url+'?inline=1')} alt={`本批展示图 ${v.name}`} style={{maxWidth:'100%',height:'auto'}}/></div>)}
     {current?.downloads.filter(v=>v.name.endsWith('.svg')).map(v=><p key={v.index}><a href={apiUrl(v.url)}>下载可编辑 {v.name}</a></p>)}
    </>},{key:'binding',label:'本批统计与方案版本',children:<div style={{overflowWrap:'anywhere'}}>A05：{info.expected_a05}<br/>方案：{info.plan_id}<br/>参数指纹：{info.parameter_hash}</div>}]}/>
   </>}
   <div className="stack" style={{gap:12,marginTop:16}}>
-   <Input aria-label="A05展示登记人" value={author} disabled={!enabled} maxLength={2000} placeholder="展示资料登记人" onChange={e=>{setAuthor(e.target.value);setConfirmed(false);}}/>
-   <Input.TextArea aria-label="A05展示登记依据" value={note} disabled={!enabled} rows={2} maxLength={2000} placeholder="核对同批来源及展示决定后填写依据" onChange={e=>{setNote(e.target.value);setConfirmed(false);}}/>
+   <Input aria-label="A05 展示登记人" value={author} disabled={!enabled} maxLength={2000} placeholder="展示资料登记人" onChange={e=>{setAuthor(e.target.value);setConfirmed(false);}}/>
+   <Input.TextArea aria-label="A05 展示登记依据" value={note} disabled={!enabled} rows={2} maxLength={2000} placeholder="核对同批来源和展示决定后填写依据" onChange={e=>{setNote(e.target.value);setConfirmed(false);}}/>
    <Checkbox checked={confirmed} disabled={!enabled} onChange={e=>setConfirmed(e.target.checked)}>已核对本批统计与展示内容，确认{current?'保存本次展示决定':'准备分类与核译资料'}；不批准A05科学结果</Checkbox>
    <Button type="primary" loading={busy} disabled={!enabled||!author.trim()||!note.trim()||!confirmed||invalidChoice||invalidTranslation} onClick={submit}>{current?'保存本批展示决定':'准备本批分类与核译资料（不重算R）'}</Button>
    {notice&&<Alert showIcon message={notice}/>}

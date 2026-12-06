@@ -194,7 +194,7 @@ class TaskManager:
         data = dict(row)
         data["progress"] = json.loads(data["progress"]) if data.get("progress") else None
         data["kind_zh"] = KINDS.get(data["kind"], data["kind"])
-        data["state_zh"] = {"queued": "排队中", "running": "运行中", "succeeded": "已完成", "failed": "失败",
+        data["state_zh"] = {"queued": "已排队", "running": "正在计算", "succeeded": "已完成", "failed": "失败",
                             "cancelled": "已取消", "interrupted": "已中断"}.get(data["state"], data["state"])
         data.pop("payload", None)  # 私有上传输入不进入接口或日志。
         data.pop("pid", None)

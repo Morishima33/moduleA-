@@ -19,12 +19,12 @@ const NO_FORM = new Set(['idle', 'ready', 'running', 'incomplete', 'failed', 'st
 const SETTLED = new Set(['approved', 'published']);
 // 各种不显示表单的状态的说明（对应原型《模块状态样式一览》“复核栏”一行）
 const NO_FORM_TEXT: Record<string, string> = {
-  idle: '上游尚未通过，本模块还没有可复核的结果。上游通过后系统会自动生成，并停在复核关口。',
-  ready: '可以开始。请按本页“操作顺序”完成操作；生成结果后在这里复核。',
-  running: '后台运行中。运行结束前不显示复核表单，你可以先去复核其他模块。',
-  incomplete: '上次运行没有完整提交（可能中断），目前没有可复核的结果。可在后台任务面板查看日志或重试。',
-  failed: '执行失败：这不是“0 条结果”。失败原因见上方说明和后台任务面板；资料补齐或重试后再复核。',
-  stale: '已失效：上游已有新版本，本结果不能再交给下游使用。旧文件全部保留可查。',
+  idle: '请先完成前置步骤。',
+  ready: '已具备计算条件。结果生成后可在这里复核。',
+  running: '请在后台任务查看进度。结果生成后可复核。',
+  incomplete: '上次结果未保存完整。打开后台任务查看进度或重试。',
+  failed: '计算失败。请查看上方原因或后台任务日志。',
+  stale: '上游结果已变更。请用新版本重新计算，旧文件仍可查看。',
   unavailable: '归档未就绪，暂不能复核。',
   history: '正在查看历史版本（只读），不能在这里复核。',
 };
@@ -120,7 +120,7 @@ export default function ReviewPanel({ studyId, view, onSaved, onStale }: Props) 
     } catch (e) {
       if (e instanceof ApiError && e.code === 'STALE_VERSION') {
         // 版本冲突：提示并自动重新加载
-        message.warning('状态已更新，已自动刷新，请核对后重新提交。');
+        message.warning('状态已更新，页面已刷新，请核对后重新提交。');
         setError('状态已更新，请核对最新内容后重新提交。（' + e.messageZh + '）');
         onStale();
       } else {
@@ -149,14 +149,14 @@ export default function ReviewPanel({ studyId, view, onSaved, onStale }: Props) 
 
   if (view.trial_preparation && !view.historical) {
     const prep = view.trial_preparation;
-    return <Box title="本批准备核查来源"><Alert type={prep.active?'success':'warning'} showIcon message={prep.active?'已沿用本批核查，无需重复确认':'准备关联已失效'} description={prep.active?'本页为扩展试算准备核查，不表示全部受体严格质控通过。':prep.reason_zh}/>
+    return <Box title="本批准备依据"><Alert type={prep.active?'success':'warning'} showIcon message={prep.active?'已沿用本批核查，无需重复确认':'准备关联已失效'} description={prep.active?'本页为扩展试算准备核查，不表示全部受体严格质控通过。':prep.reason_zh}/>
       <p>{prep.reviewer} · {fmtTime(prep.reviewed_at)}</p><PreparationSource info={prep}/><Button type="primary" href={prep.result_url}>{prep.active?'前往已确认A06结果':'查看关联A06版本'}</Button></Box>;
   }
   if (view.module.module_id === 'A06_PREP' && view.trial_handoff?.active && !view.historical) {
     return <Box title="本批结果复核入口">
-      <Alert type="info" showIcon message="当前225组合在A06结果页复核" description={view.trial_handoff.note_zh}/>
-      <Button type="primary" href={view.trial_handoff.review_url}>前往本批A06结果复核</Button>
-      <span className="small">此页保留原严格准备记录，当前批次无需重复在这里确认。</span>
+      <Alert type="info" showIcon message="225 个组合在 A06 结果页复核" description={view.trial_handoff.note_zh}/>
+      <Button type="primary" href={view.trial_handoff.review_url}>前往 A06 结果复核</Button>
+      <span className="small">本页保留原严格准备记录，当前批次无需重复确认。</span>
     </Box>;
   }
   if (r.review_at_intersection && !view.historical) {
@@ -199,7 +199,7 @@ export default function ReviewPanel({ studyId, view, onSaved, onStale }: Props) 
         {r.current && <CurrentDecision session={session} r={r} moduleId={view.module.module_id} />}
         {planId && r.current?.decision === 'approved' && <Button loading={startingA00}
           disabled={view.tasks.some(task => task.state === 'queued' || task.state === 'running')}
-          onClick={() => void resumeA00()}>沿用本次复核接续 A01、A02</Button>}
+          onClick={() => void resumeA00()}>用本次复核结果接续 A01、A02</Button>}
         <Button style={{ alignSelf: 'flex-start' }} onClick={() => setChangeOpen(true)}>更改决定</Button>
       </Box>
     );
@@ -223,7 +223,7 @@ export default function ReviewPanel({ studyId, view, onSaved, onStale }: Props) 
       {r.current && <CurrentDecision session={session} r={r} moduleId={view.module.module_id} />}
       {view.special.ppi_identity && (view.special.ppi_identity.scope_kind === 'explicit_bound_test_decision' && view.special.ppi_identity.handoff_blocked === false
         ? <Alert type="info" showIcon style={{ marginBottom: 12 }} message="本批身份未决与适用范围" description={view.special.ppi_identity.note_zh} />
-        : !r.blockers?.length && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="请先完成身份核验" description="待核验清单已在页面标题下展开。这里保存的是整体模块复核意见，不会自动解决身份问题。" />)}
+        : !r.blockers?.length && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="请先完成身份核验" description="待核清单已在页面标题下展开。这里保存整体复核意见，不会自动解决身份问题。" />)}
       {view.normalization && !r.blockers?.length && <Button onClick={() => document.getElementById(view.normalization?.preview ? 'normalization-confirmation' : 'normalization-review')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>{view.normalization.preview ? '前往确认身份处理并生成结果' : '前往基因身份核查'}</Button>}
       <Form form={form} layout="vertical" requiredMark={false} disabled={!!saving}>
         {/* 决定：三选一 */}
@@ -240,7 +240,7 @@ export default function ReviewPanel({ studyId, view, onSaved, onStale }: Props) 
         </Form.Item>
         {/* 意见 */}
         <Form.Item name="note" label="意见" rules={[{ required: true, whitespace: true, message: '请填写意见' }]} style={{ marginBottom: 12 }}>
-          <Input.TextArea rows={3} placeholder="简要写明依据或需要修改的地方" maxLength={2000} />
+          <Input.TextArea rows={3} placeholder="简要写明依据或需修改之处" maxLength={2000} />
         </Form.Item>
       </Form>
       {error && <Alert type="error" showIcon message={error} />}
@@ -250,13 +250,13 @@ export default function ReviewPanel({ studyId, view, onSaved, onStale }: Props) 
         {canContinue && (
           <Tooltip title={decision && decision !== 'approved' ? '只有选择“通过”时才会继续生成下一步；其他决定请用“仅保存复核决定”。' : undefined}>
             <Button type="primary" block size="large" loading={saving === 'continue'} disabled={!!saving || decision !== 'approved'} onClick={() => submit('continue')}>
-              保存并继续到下一人工关口
+              保存并生成下一批结果
             </Button>
           </Tooltip>
         )}
         {planId && decision === 'approved' ?
           <Button block size="large" type="primary" loading={saving === 'continue'} disabled={!!saving}
-            onClick={() => submit('continue')}>确认 A00 并开始计算 A01、A02</Button> :
+            onClick={() => submit('continue')}>通过 A00，开始计算 A01、A02</Button> :
           <Button block size="large" type={canContinue ? 'default' : 'primary'} loading={saving === 'save'} disabled={!!saving || waitingForA03Archive} onClick={() => submit('save')}>
             {r.parallel_after_approval && decision === 'approved' ? '通过 A03 并启动 A04、A05' : planId ? '保存复核决定' : '仅保存复核决定'}
           </Button>}

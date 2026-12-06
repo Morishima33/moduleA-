@@ -49,18 +49,18 @@ export default function IdentityReview({ studyId, view, data }: { studyId: strin
   return <div className="identity-review">
     <div className="identity-review-heading">
       <strong>身份核验清单</strong><Tag color="orange">{data.total}项待核验</Tag>
-      {!view.historical && info && <Button type="primary" disabled={!info.enabled} onClick={() => openPlan(data.rows.map(r => r.target_id))}>确认补查方案并应用</Button>}
+      {!view.historical && info && <Button type="primary" disabled={!info.enabled} onClick={() => openPlan(data.rows.map(r => r.target_id))}>选择补查范围</Button>}
       {list && <Button size="small" href={fileUrl(studyId, list.key)}>下载本轮清单</Button>}
     </div>
-    {!view.historical && info && <p className="small">操作：证据可按需查看，无须逐条点开。点击“确认补查方案并应用”，可一次提交多项补查；填写核验人和说明后，后台自动执行并生成新A04，仍须独立复核。仅等待不会启动补查。</p>}
+    {!view.historical && info && <p className="small">可一次提交多项补查。提交后后台生成新版 A04，结果仍需复核。</p>}
     {!view.historical && !info?.enabled && info?.disabled_reason_zh && <Alert type="info" message={info.disabled_reason_zh} style={{ marginBottom: 12 }} />}
     <IdentityPlanStatus info={info} />
     <Table<PpiIdentityRow> size="small" rowKey="target_id" pagination={false} dataSource={data.rows}
       scroll={{ x: 780, y: 330 }} columns={[
         { title: '输入基因', dataIndex: 'symbol', width: 125, render: (value: string, row) => <Button type="link" style={{ padding: 0 }} onClick={() => setSelected(row)} aria-label={`核查${row.symbol}的身份`}>{value}</Button> },
-        { title: 'HGNC编号', dataIndex: 'target_id', width: 130 },
-        { title: 'STRING返回名称', dataIndex: 'returned', width: 150, render: (value: string) => value || <span className="muted">未返回名称</span> },
-        { title: '待核验原因', dataIndex: 'reason_zh', width: 180 },
+        { title: 'HGNC 编号', dataIndex: 'target_id', width: 130 },
+        { title: 'STRING 返回名称', dataIndex: 'returned', width: 150, render: (value: string) => value || <span className="muted">未返回名称</span> },
+        { title: '待核原因', dataIndex: 'reason_zh', width: 180 },
         { title: '核验入口', key: 'check', fixed: 'right', width: 100, render: (_, row) => <Button size="small" onClick={() => setSelected(row)} aria-label={`查看${row.symbol}的核查证据`}>查看证据</Button> },
       ]} />
     <p className="small muted" style={{ margin: '8px 0 0' }}>{data.note_zh}</p>
@@ -69,44 +69,44 @@ export default function IdentityReview({ studyId, view, data }: { studyId: strin
         <Alert type={data.scope_kind === 'explicit_bound_test_decision' ? 'info' : 'warning'} showIcon message={data.scope_kind === 'explicit_bound_test_decision' ? '身份未决与原始证据' : '身份待核验'} description={data.scope_kind === 'explicit_bound_test_decision' ? data.note_zh : info ? '查看证据后可确认本项的补查方案；名称或编号冲突不会因点击确认而通过。' : '此处只读展示原身份及归档证据，当前没有补查操作入口；问题不会因查看或复核而自动解决。'} />
         <Descriptions column={1} size="small" bordered style={{ marginTop: 18 }} items={[
           { key: 'symbol', label: '输入基因', children: selected.symbol },
-          { key: 'target', label: 'HGNC编号', children: selected.target_id },
-          { key: 'returned', label: 'STRING返回名称', children: selected.returned || '未返回名称' },
-          { key: 'reason', label: '待核验原因', children: selected.reason_zh },
-          { key: 'run', label: '本次A04版本', children: view.run?.run_id },
-          { key: 'parent', label: '绑定的A03版本', children: view.run?.parent_runs.A03 },
+          { key: 'target', label: 'HGNC 编号', children: selected.target_id },
+          { key: 'returned', label: 'STRING 返回名称', children: selected.returned || '未返回名称' },
+          { key: 'reason', label: '待核原因', children: selected.reason_zh },
+          { key: 'run', label: '本次 A04 版本', children: view.run?.run_id },
+          { key: 'parent', label: '绑定的 A03 版本', children: view.run?.parent_runs.A03 },
         ]} />
         <div className="identity-review-downloads">
-          {source && <Button href={fileUrl(studyId, source.key)}>下载本轮STRING原始资料</Button>}
+          {source && <Button href={fileUrl(studyId, source.key)}>下载 STRING 原始资料</Button>}
           {originalSource && <Button href={fileUrl(studyId, originalSource.key)}>下载原名称请求与网络资料</Button>}
-          {scopeSource && <Button href={fileUrl(studyId, scopeSource.key)}>下载本批明确范围</Button>}
+          {scopeSource && <Button href={fileUrl(studyId, scopeSource.key)}>下载本批确认范围</Button>}
           {probeSource && <Button href={fileUrl(studyId, probeSource.key)}>下载本批补查回执</Button>}
           {list && <Button href={fileUrl(studyId, list.key)}>下载本轮身份问题清单</Button>}
         </div>
-        <p>核验重点：输入基因、HGNC编号与STRING返回是否指向同一基因；缺少返回或名称不一致的项目需补齐稳定编号核对证据。</p>
-        {!view.historical && info && <Button type="primary" disabled={!info.enabled} onClick={() => openPlan([selected.target_id])}>确认本项补查方案并应用</Button>}
+        <p>核对重点：输入基因、HGNC 编号和 STRING 返回是否指向同一基因；缺少返回或名称不一致的项，需补齐稳定编号的核对证据。</p>
+        {!view.historical && info && <Button type="primary" disabled={!info.enabled} onClick={() => openPlan([selected.target_id])}>补查此项</Button>}
       </>}
     </Drawer>
-    <Modal open={planOpen} title="确认身份补查方案" onCancel={() => !busy && setPlanOpen(false)} footer={null} width={760} destroyOnClose maskClosable={!busy}>
-      <Alert type="info" showIcon message="按官方稳定编号核验，证据一致才采用" description="使用HGNC官方快照中的全部UniProt／Ensembl编号向STRING补查。缺编号、查询失败或编号冲突不会被当作无命中，也不会自动通过A04。" />
-      <p>选择本次补查范围。同一A03中已应用的补查范围继续保留，本次追加所选项目。右侧选项需你明确同意：只有全部稳定编号补查均成功且无命中，才仅对本次PPI暂不采用；A03交集与富集输入保留。</p>
+    <Modal open={planOpen} title="选择补查范围" onCancel={() => !busy && setPlanOpen(false)} footer={null} width={760} destroyOnClose maskClosable={!busy}>
+      <Alert type="info" showIcon message="按官方编号补查" description="用 HGNC 登记的 UniProt 和 Ensembl 编号查 STRING。结果唯一、证据一致才采用。" />
+      <p>选择本次要补查的基因，已有补查范围保留。所有编号都查成功且均无结果时，才可按你的决定在本次 PPI 暂不采用。A03 交集和 A05 富集仍保留这些基因。</p>
       {/* 批量授权仅作用于左侧已选补查项；打开窗口时保持未勾选，不提交任何请求。 */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <span>成功无命中时仅本次PPI暂不采用：</span>
+        <span>均查无结果时仅本次 PPI 暂不采用</span>
         <Button size="small" disabled={busy || !ids.length} onClick={() => setOmitted([...ids])}>全部勾选</Button>
         <Button size="small" disabled={busy || !omitted.length} onClick={() => setOmitted([])}>全部取消</Button>
-        <span className="small muted">仅作用于左侧已选补查项</span>
+        <span className="small muted">只作用于左侧已选补查项</span>
       </div>
       <Table<PpiIdentityRow> size="small" rowKey="target_id" pagination={false} dataSource={data.rows} scroll={{ x: 620, y: 245 }}
         rowSelection={{ selectedRowKeys: ids, onChange: keys => { const next = keys.map(String); setIds(next); setOmitted(old => old.filter(id => next.includes(id))); } }} columns={[
           { title: '输入基因', dataIndex: 'symbol', width: 120 },
-          { title: 'HGNC编号', dataIndex: 'target_id', width: 130 },
-          { title: '成功无命中时仅本次PPI暂不采用', width: 290, render: (_, row) => <Checkbox aria-label={`允许${row.symbol}成功无命中时暂不采用`} disabled={!ids.includes(row.target_id)} checked={omitted.includes(row.target_id)} onChange={e => setOmitted(old => e.target.checked ? [...old, row.target_id] : old.filter(id => id !== row.target_id))}>同意此项有限处理</Checkbox> },
+          { title: 'HGNC 编号', dataIndex: 'target_id', width: 130 },
+          { title: '查无结果时，仅本次 PPI 暂不采用', width: 290, render: (_, row) => <Checkbox aria-label={`${row.symbol} 的编号均查无结果时，仅本次 PPI 暂不采用`} disabled={!ids.includes(row.target_id)} checked={omitted.includes(row.target_id)} onChange={e => setOmitted(old => e.target.checked ? [...old, row.target_id] : old.filter(id => id !== row.target_id))}>仅本次 PPI 暂不采用</Checkbox> },
         ]} />
       <Form form={form} layout="vertical" onFinish={submit} style={{ marginTop: 16 }}>
         <Form.Item label="核验人" name="reviewer" rules={[{ required: true, whitespace: true, message: '请填写实际核验人' }]}><Input maxLength={2000} placeholder="填写你的姓名" /></Form.Item>
-        <Form.Item label="核验说明" name="note" rules={[{ required: true, whitespace: true, message: '请填写核验依据和确认范围' }]}><Input.TextArea rows={2} maxLength={2000} placeholder="说明本次同意补查哪些项目及处理范围" /></Form.Item>
-        <Form.Item name="confirmed" valuePropName="checked" rules={[{ validator: (_, value) => value ? Promise.resolve() : Promise.reject(new Error('请勾选确认本次方案')) }]}><Checkbox>我确认以上补查及有限处理范围，仅用于本研究当前A03；生成的新A04另行复核。</Checkbox></Form.Item>
-        <Button type="primary" htmlType="submit" loading={busy} disabled={!ids.length || !info?.enabled}>确认方案并应用到A04</Button>
+        <Form.Item label="核验说明" name="note" rules={[{ required: true, whitespace: true, message: '请填写依据和确认范围' }]}><Input.TextArea rows={2} maxLength={2000} placeholder="说明本次补查哪些项目及处理范围" /></Form.Item>
+        <Form.Item name="confirmed" valuePropName="checked" rules={[{ validator: (_, value) => value ? Promise.resolve() : Promise.reject(new Error('请勾选确认本次方案')) }]}><Checkbox>我已确认本次补查范围和处理方式。新版 A04 生成后待复核。</Checkbox></Form.Item>
+        <Button type="primary" htmlType="submit" loading={busy} disabled={!ids.length || !info?.enabled}>提交补查方案</Button>
       </Form>
     </Modal>
   </div>;

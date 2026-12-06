@@ -34,7 +34,7 @@ export default function HistoricalDiseaseSources({studyId}:{studyId:string}){
    {value.enabled&&<><label>例外登记人<Input aria-label="例外登记人" value={author} maxLength={2000} disabled={disabled} onChange={e=>{setAuthor(e.target.value);setConfirmed(false);}}/></label>
     <label>用户明确决定<Input.TextArea aria-label="用户明确决定" value={decision} maxLength={2000} disabled={disabled} onChange={e=>{setDecision(e.target.value);setConfirmed(false);}}/></label>
     <label>例外说明<Input.TextArea aria-label="例外说明" value={note} maxLength={2000} disabled={disabled} onChange={e=>{setNote(e.target.value);setConfirmed(false);}}/></label>
-    <Checkbox checked={confirmed} disabled={disabled} onChange={e=>setConfirmed(e.target.checked)}>我确认用户已明确同意，仅允许当前原件用于本项流程测试，版本仍未知且不豁免其他科研关口</Checkbox>
+    <Checkbox checked={confirmed} disabled={disabled} onChange={e=>setConfirmed(e.target.checked)}>我确认用户已明确同意，只允许当前原件用于本项流程测试，版本仍未知，且不豁免其他科研关口</Checkbox>
     <Button type="primary" loading={saving} disabled={disabled||!confirmed||!author.trim()||!note.trim()||!decision.trim()} onClick={publish}>记录限定例外并整理历史候选</Button></>}
    <Collapse items={value.records.map(record=>({key:record.request.request_id,label:'已记录的本研究限定例外 · '+fmtTime(record.created_at),children:<div className="stack">
     <Alert type="warning" message={record.notice_zh}/><p>登记人：{record.request.author}</p><p>用户明确决定：{record.request.user_decision}</p><p>说明：{record.request.note}</p>

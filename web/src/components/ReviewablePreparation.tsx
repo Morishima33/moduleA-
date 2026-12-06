@@ -42,7 +42,7 @@ export default function ReviewablePreparation({ studyId, info }: { studyId: stri
           onChange={e => { setReviewer(e.target.value); setConfirmed(false); }} />
         <Input.TextArea aria-label="准备复验依据" placeholder="复验依据" value={note} disabled={busy} maxLength={2000}
           onChange={e => { setNote(e.target.value); setConfirmed(false); }} />
-        <Checkbox checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)}>仅复验资料并进入人工复核，不批准或评分</Checkbox>
+        <Checkbox checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)}>只复验资料并进入人工复核，不批准也不评分</Checkbox>
         <Button type="primary" loading={busy} disabled={busy || !confirmed || !reviewer.trim() || !note.trim()} onClick={() => void submit()}>生成待人工复核版本</Button>
       </div>,
     }]} />}

@@ -27,6 +27,7 @@ PRESENTATION: dict[str, tuple[str, str, bool]] = {
 
 # 导航分组顺序
 GROUP_ORDER = ["研究登记", "方剂与疾病资料", "交集与候选", "网络与功能 · 并行", "分子对接", "报告"]
+DISPLAY_TITLES = {"A03_SELECT": "主候选确认（对接用）", "A04": "PPI 网络分析"}
 
 
 @dataclass(frozen=True)
@@ -43,7 +44,7 @@ def _build() -> dict[str, ModuleSpec]:
     specs = {}
     for module_id, (title, depends) in MODULES.items():
         group, purpose, sub = PRESENTATION.get(module_id, ("其他", "", False))
-        specs[module_id] = ModuleSpec(module_id, title, group, purpose, sub, tuple(depends))
+        specs[module_id] = ModuleSpec(module_id, DISPLAY_TITLES.get(module_id, title), group, purpose, sub, tuple(depends))
     return specs
 
 

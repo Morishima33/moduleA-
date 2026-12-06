@@ -16,11 +16,11 @@ export default function PlanReports({studyId,info}:{studyId:string;info:PlanRepo
   app.trackTasks([result.task]);app.openTasks(result.task.task_id);setNotice(result.message_zh);app.bumpRefresh();
  }catch(error){setNotice(errorText(error));app.bumpRefresh();}finally{setBusy(false);setConfirmed(false);}}
  return <section className="card" id="plan-reports" style={{scrollMarginTop:90}}><h2>本批主报告与简略版</h2>
-  <p>按本批已经完成的分析生成报告。空结果、未评分和失败原因如实保留；生成后可统一复核。</p>
+  <p>按本批已完成的分析生成报告。空结果、未评分和失败原因如实保留；生成后统一复核。</p>
   {!!info.blockers.length&&<Alert showIcon type="warning" message="报告条件尚未齐备" description={info.blockers.join('；')}/>}
   <div className="stack" style={{gap:12,marginTop:12}}>
    <Input aria-label="报告登记人" value={author} maxLength={2000} disabled={busy} placeholder="本次报告登记人" onChange={event=>{setAuthor(event.target.value);setConfirmed(false);}}/>
-   <Input.TextArea aria-label="报告生成依据" value={note} maxLength={2000} rows={2} disabled={busy} placeholder="填写本次生成报告的依据" onChange={event=>{setNote(event.target.value);setConfirmed(false);}}/>
+   <Input.TextArea aria-label="报告生成依据" value={note} maxLength={2000} rows={2} disabled={busy} placeholder="填写本次生成依据" onChange={event=>{setNote(event.target.value);setConfirmed(false);}}/>
    <Checkbox checked={confirmed} disabled={busy} onChange={event=>setConfirmed(event.target.checked)}>已核对本批资料，确认生成主报告与简略版</Checkbox>
    <Button type="primary" loading={busy} disabled={!info.enabled||!author.trim()||!note.trim()||!confirmed} onClick={generate}>生成本批双报告</Button>
    {notice&&<Alert showIcon message={notice}/>}</div>

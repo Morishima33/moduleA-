@@ -25,7 +25,7 @@ export default function TraceExportPanel({ studyId }: { studyId: string }) {
 
   return (
     <Card size="small" title="追溯与数据导出" extra={<Button size="small" onClick={toggle}>{open ? '收起' : '展开查看'}</Button>}>
-      <p className="small muted" style={{ margin: 0 }}>保留原始输入、参数版本、运行关系、结果表和文件指纹；本入口只读，不会启动任务或修改复核。</p>
+      <p className="small muted" style={{ margin: 0 }}>保留原始输入、参数版本、运行关系、结果表和文件指纹；本入口只读，不启动任务，也不修改复核。</p>
       {open && <div className="stack" style={{ marginTop: 12 }}>
         {error && <Alert type="error" showIcon message="追溯摘要读取失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} />}
         <Spin spinning={busy}>

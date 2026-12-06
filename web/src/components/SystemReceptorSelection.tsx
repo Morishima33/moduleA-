@@ -13,14 +13,14 @@ export default function SystemReceptorSelection({studyId,info}:{studyId:string;i
    <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
     {info.mode&&<Tag>{modes[info.mode]}</Tag>}
     <Tag>目标 {info.requested_count} 项</Tag><Tag>实际 {info.actual_count} 项</Tag>
-    {info.boundary_ties_retained&&<Tag>保留边界并列</Tag>}
+    {info.boundary_ties_retained&&<Tag>保留并列</Tag>}
    </div>
    {info.pair_count!==null&&<p>本批固定范围：{info.compound_count}个成分，{info.actual_count}个受体，共{info.pair_count}个组合。</p>}
    <Table aria-label="本批系统最终受体名单" size="small" rowKey="target_id" pagination={false}
     scroll={{x:680}} dataSource={info.selected} columns={[
      {title:'顺序',dataIndex:'selection_order',width:65},
      {title:'受体',dataIndex:'symbol',width:120},
-     {title:'HGNC编号',dataIndex:'target_id',width:130},
+     {title:'HGNC 编号',dataIndex:'target_id',width:130},
      {title:'组别',dataIndex:'candidate_grade',width:70,render:v=>v??'未分组'},
      {title:'Degree',dataIndex:'degree',width:80},
      {title:'BC',dataIndex:'bc',width:100,render:v=>v==null?'—':<span title={String(v)}>{Number(v).toPrecision(5)}</span>},

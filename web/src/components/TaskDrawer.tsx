@@ -104,7 +104,7 @@ export default function TaskDrawer({ open, focusTaskId, onClose, studyId, onTask
   return (
     <Drawer title="后台任务" open={open} onClose={onClose} width={560} styles={{ body: { paddingTop: 12 } }}>
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
-        <div className="small muted">联网获取、STRING 查询、R 富集、结构准备、对接和报告生成都在后台排队运行；网页在计算期间照常可用。</div>
+        <div className="small muted">资料获取、STRING 查询、R 富集、结构准备、对接和报告生成都在后台运行；计算期间网页照常可用。</div>
         {/* 范围切换：仅本研究 / 全部 */}
         {studyId && (
           <Segmented

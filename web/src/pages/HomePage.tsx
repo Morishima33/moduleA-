@@ -70,15 +70,15 @@ export default function HomePage() {
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 26 }}>我的研究</h1>
-          <p className="muted small" style={{ margin: '4px 0 0' }}>一个方剂 + 一个疾病 = 一项研究。点击研究进入工作页。</p>
+          <p className="muted small" style={{ margin: '4px 0 0' }}>一项研究对应一个方剂和一个疾病。点击研究进入工作页。</p>
         </div>
         <div style={{display: 'flex', flexWrap: 'wrap', gap: 10}}>
-          <Button size="large" href={hrefFor({page: 'parameters-preview'})}>个性化参数预览</Button>
-          <Button size="large" type="primary" href={hrefFor({page:'new-plan-study'})}>标准／个性化新建</Button>
-          <Button type="primary" size="large" disabled={!app.session?.capabilities.create_study} onClick={app.openNewStudy}>新建研究</Button>
+          <Button size="large" href={hrefFor({page: 'parameters-preview'})}>预览参数（不建档）</Button>
+          <Button size="large" type="primary" href={hrefFor({page:'new-plan-study'})}>新建研究（标准/个性化）</Button>
+          <Button type="primary" size="large" disabled={!app.session?.capabilities.create_study} onClick={app.openNewStudy}>新建研究（旧入口）</Button>
         </div>
       </div>
-      <div className="small muted" style={{ marginTop: -12 }}>每项研究独立保存资料、运行结果、复核记录和报告。</div>
+      <div className="small muted" style={{ marginTop: -12 }}>每项研究的资料、结果、复核记录和报告分别保存。</div>
 
       {error && <Alert type="error" showIcon message={error} />}
 
@@ -106,9 +106,9 @@ export default function HomePage() {
       {!!openings?.length && <Button style={{ alignSelf: 'flex-start' }} aria-expanded={showStatus}
         onClick={() => setShowStatus((open) => !open)}>{showStatus ? '收起详细状态' : '核验研究状态与待办'}</Button>}
       {showStatus && statusError && <Alert type="error" showIcon message={statusError} />}
-      {showStatus && cards === null && !statusError && <p role="status">正在核验研究状态与待办…</p>}
+      {showStatus && cards === null && !statusError && <p role="status">正在读取研究状态与待办…</p>}
       {showStatus && cards ? cards.map((c) => <StudyCardView key={c.study.study_id} card={c} />) : (
-        openings === null ? (!error && <Skeleton active />) : openings.length === 0 ? <Empty description="还没有研究" /> :
+        openings === null ? (!error && <Skeleton active />) : openings.length === 0 ? <Empty description="还没有研究。点上方按钮新建。" /> :
           openings.map((study) => <article className="card study-card" key={study.study_id}>
             <h2 style={{margin:0,fontSize:19}}>{study.title_zh} <KindTag kind={study.kind} /></h2>
             <Button type="primary" href={hrefFor({page:'study', studyId:study.study_id})}>打开研究</Button>
@@ -122,7 +122,7 @@ export default function HomePage() {
         </Button>
         {showTrash && (
           <div style={{ background: '#FFFFFF', border: '1px dashed #A9B5BF', borderRadius: 12, padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div className="small muted">回收站中的研究只读、可恢复，资料全部保留；当前不提供永久删除。</div>
+            <div className="small muted">回收站里的研究只读、可恢复，资料全部保留；暂不提供永久删除。</div>
             {trash === null ? (
               <Skeleton active paragraph={{ rows: 1 }} />
             ) : trash.length === 0 ? (

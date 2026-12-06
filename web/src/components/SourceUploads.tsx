@@ -21,7 +21,7 @@ function UploadForm({ studyId, moduleId, info, source }: { studyId: string; modu
   const option = source.formats.find(f => f.value === fmt);
   async function submit(values: Record<string, string | boolean>) {
     if (!file) { setNotice({ text: '请先选择资料文件', error: true }); return; }
-    if (file.size > 16 * 1024 * 1024) { setNotice({ text: '资料文件不能超过16MiB，请按库包装', error: true }); return; }
+    if (file.size > 16 * 1024 * 1024) { setNotice({ text: '资料文件不能超过 16 MiB，请按数据库分别打包。', error: true }); return; }
     setBusy(true); setNotice(null);
     try {
       const body = new FormData();
@@ -42,21 +42,21 @@ function UploadForm({ studyId, moduleId, info, source }: { studyId: string; modu
     {notice && <Alert type={notice.error ? 'error' : 'info'} showIcon message={notice.text} />}
     <Form name={moduleId + "_" + source.database + "_upload"} form={form} layout="vertical" disabled={!info.enabled || busy} initialValues={{ query: info.query_zh, version: '未知', source_url: OFFICIAL[source.database] || '', encoding: 'utf-8-sig', query_quoted: 'unknown', export_completeness: 'unknown', reason: '补充本研究' + source.label_zh + '资料' }} onFinish={submit}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0 18px' }}>
-        <Form.Item label="资料格式"><Select aria-label={source.database + '资料格式'} value={fmt} options={source.formats.map(f => ({ value: f.value, label: f.label_zh }))} onChange={v => { setFmt(v); setFile(null); if (input.current) input.current.value = ''; }} /></Form.Item>
+        <Form.Item label="格式"><Select aria-label={source.database + '资料格式'} value={fmt} options={source.formats.map(f => ({ value: f.value, label: f.label_zh }))} onChange={v => { setFmt(v); setFile(null); if (input.current) input.current.value = ''; }} /></Form.Item>
         <Form.Item label="文件编码" name="encoding"><Select options={[{ value: 'utf-8-sig', label: 'UTF-8' }, { value: 'gbk', label: 'GBK' }]} /></Form.Item>
         <Form.Item label="实际检索词或处方药味" name="query" rules={[{ required: true, whitespace: true, message: '请填写实际检索词或药味' }]}><Input /></Form.Item>
         <Form.Item label="资料获取日期" name="retrieved_at" rules={[{ required: true, message: '请填写实际获取日期' }]}><Input type="date" /></Form.Item>
-        <Form.Item label="数据库版本（未知填未知）" name="version" rules={[{ required: true, whitespace: true, message: '请填写版本或未知' }]}><Input /></Form.Item>
+        <Form.Item label="数据库版本（未知填&quot;未知&quot;）" name="version" rules={[{ required: true, whitespace: true, message: '请填写版本或"未知"' }]}><Input /></Form.Item>
         <Form.Item label="来源网址或出处" name="source_url" rules={[{ required: true, whitespace: true, message: '请填写来源' }]}><Input /></Form.Item>
       </div>
       {source.database === 'GeneCards' && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0 18px' }}>
         <Form.Item label="检索时是否加引号" name="query_quoted"><Select options={[{ value: 'unknown', label: '不确定' }, { value: 'yes', label: '加引号' }, { value: 'no', label: '未加引号' }]} /></Form.Item>
-        <Form.Item label="本次搜索结果导出完整性" name="export_completeness"><Select options={[{ value: 'unknown', label: '不确定' }, { value: 'complete', label: '已核对为全部搜索结果' }, { value: 'partial', label: '仅部分搜索结果' }]} /></Form.Item>
+        <Form.Item label="本次导出是否完整" name="export_completeness"><Select options={[{ value: 'unknown', label: '不确定' }, { value: 'complete', label: '已核对为全部结果' }, { value: 'partial', label: '仅部分结果' }]} /></Form.Item>
       </div>}
-      <p>{option && <a href={option.template_url}>下载字段模板或包装说明</a>} · 模板须替换为真实资料。</p>
+      <p>{option && <a href={option.template_url}>下载字段模板和打包说明</a>} · 模板须替换为真实资料。</p>
       <Form.Item label={source.label_zh + '资料文件'}><input ref={input} type="file" aria-label={source.database + '资料文件'} accept={option?.accept} disabled={!info.enabled || busy} onChange={e => setFile(e.target.files?.[0] || null)} /></Form.Item>
       <Form.Item label="上传或替换原因" name="reason" rules={[{ required: true, whitespace: true, message: '请填写原因' }]}><Input.TextArea rows={2} maxLength={2000} /></Form.Item>
-      <Form.Item name="confirmed" valuePropName="checked" rules={[{ validator: (_, value) => value ? Promise.resolve() : Promise.reject(new Error('请确认资料用于当前研究')) }]}><Checkbox>确认这份资料用于当前研究候选核查</Checkbox></Form.Item>
+      <Form.Item name="confirmed" valuePropName="checked" rules={[{ validator: (_, value) => value ? Promise.resolve() : Promise.reject(new Error('请确认资料用于本研究')) }]}><Checkbox>我确认这份资料用于本研究候选核查</Checkbox></Form.Item>
       <Button type="primary" htmlType="submit" loading={busy} disabled={!info.enabled}>上传并校验 {source.label_zh}</Button>
     </Form>
   </div>;
@@ -92,7 +92,7 @@ export default function SourceUploads({ studyId, moduleId, info }: { studyId: st
     {moduleId === 'A01' && !info.plan_managed && <div style={{ marginTop: 16 }}>
       <p className="small muted">{info.process_reason_zh || '完整三库资料和共同身份依据齐备，可整理为新版本。'}</p>
       <Input aria-label="三库整理原因" value={reason} onChange={e => setReason(e.target.value)} disabled={!info.can_process || busy} style={{ marginBottom: 8 }} />
-      <Button type="primary" onClick={process} disabled={!info.can_process || !reason.trim()} loading={busy}>整理已上传三库资料</Button>
+      <Button type="primary" onClick={process} disabled={!info.can_process || !reason.trim()} loading={busy}>整理已上传的三库资料</Button>
       {notice && <Alert showIcon type="info" message={notice} style={{ marginTop: 12 }} />}
     </div>}
   </section>;

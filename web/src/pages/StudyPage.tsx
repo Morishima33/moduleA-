@@ -90,8 +90,8 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
   /** 手动推进到下一人工关口 */
   const doContinue = () => {
     modal.confirm({
-      title: '推进到下一人工关口',
-      content: '将在后台按既定规则生成下一批结果，并停在下一个人工关口；程序不会代签任何模块。',
+      title: '生成下一批结果',
+      content: '后台按既定规则生成下一批结果，停在下一个人工关口；程序不会代签。',
       okText: '开始',
       cancelText: '取消',
       onOk: async () => {
@@ -139,7 +139,7 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
         {study && <div className="small muted">{study.progress.scope_confirmed ? <>{study.progress.completed} / {study.progress.total} 关口已完成<br/>{study.progress.approved}项正式通过 · {study.progress.scope_confirmed}项准备已核查</> : <>{study.progress.approved} / {study.progress.total} 已通过</>}</div>}
       </div>
       {/* 模块列表 */}
-      <nav className="card" aria-label="流程导航" style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <nav className="card" aria-label="模块导航" style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 2 }}>
         {nav.map((g) => (
           <div key={g.group_zh}>
             <div className="nav-group">{g.group_zh}</div>
@@ -183,7 +183,7 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
   const menuItems = s.trashed
     ? [{ key: 'restore', label: '从回收站恢复…' }]
     : [
-        { key: 'continue', label: '推进到下一人工关口（后台）' },
+        { key: 'continue', label: '后台生成下一批结果' },
         { key: 'trash', label: '移入回收站…', danger: true },
       ];
 
@@ -201,9 +201,9 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
       <div className={'study-layout' + (wide ? '' : medium ? ' no-review' : ' narrow')}>
         {/* 左侧导航：宽屏常驻，窄屏为抽屉 */}
         {medium ? (
-          <aside className="side-sticky" aria-label="流程导航">{navContent}</aside>
+          <aside className="side-sticky" aria-label="模块导航">{navContent}</aside>
         ) : (
-          <Drawer title="流程导航" placement="left" open={navOpen} onClose={() => setNavOpen(false)} width={300} styles={{ body: { background: '#F2F4F5', padding: 12 } }}>
+          <Drawer title="模块导航" placement="left" open={navOpen} onClose={() => setNavOpen(false)} width={300} styles={{ body: { background: '#F2F4F5', padding: 12 } }}>
             {navContent}
           </Drawer>
         )}
@@ -212,7 +212,7 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
         <main className="stack" style={{ minWidth: 0 }}>
           {/* 研究标题行 */}
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-            {!medium && <Button icon={<MenuOutlined />} onClick={() => setNavOpen(true)}>流程导航</Button>}
+            {!medium && <Button icon={<MenuOutlined />} onClick={() => setNavOpen(true)}>模块导航</Button>}
             <h1 style={{ margin: 0, fontSize: 20, flex: '1 1 200px', minWidth: 0 }}>{s.title_zh} <KindTag kind={s.kind} /></h1>
             {study && <Dropdown menu={{ items: menuItems, onClick: ({ key }) => (key === 'continue' ? doContinue() : setManage(key as 'trash' | 'restore')) }}>
               <Button icon={<MoreOutlined />}>研究管理</Button>
@@ -246,7 +246,7 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
             )
           ) : !view || !viewMatches ? (
             <div className="card" aria-busy="true">
-              <p role="status">正在核验本批原件。核验通过后显示模块结果和操作。</p>
+              <p role="status">正在核验本批原件。核验通过后显示结果和操作。</p>
               <Skeleton active paragraph={{ rows: 8 }} />
             </div>
           ) : (

@@ -62,9 +62,9 @@ export const LEGEND: { code: StateCode; text: string }[] = [
   { code: 'approved', text: '已通过' },
   { code: 'scope_confirmed', text: '准备已核查（扩展）' },
   { code: 'review', text: '待复核' },
-  { code: 'running', text: '运行中' },
+  { code: 'running', text: '正在计算' },
   { code: 'failed', text: '执行失败' },
-  { code: 'waiting', text: '等待资料' },
+  { code: 'waiting', text: '待核验' },
   { code: 'idle', text: '未开始 / 已失效' },
 ];
 

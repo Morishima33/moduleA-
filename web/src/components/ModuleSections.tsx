@@ -17,10 +17,10 @@ export function FocusSection({ items, evidence }: { items: FocusItem[]; evidence
     );
   }
   return (
-    <section className="card focus-box" aria-label="本轮你只需核对这些" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <section className="card focus-box" aria-label="本轮需要你核对" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <CheckBadge warn />
-        <h2 style={{ margin: 0, fontSize: 18 }}>本轮需要你核验</h2>
+        <h2 style={{ margin: 0, fontSize: 18 }}>本轮需要你核对</h2>
       </div>
       {must.map((f, i) => (
         // 每个必须处理项：编号、标题、说明、影响
@@ -43,9 +43,9 @@ export function KnowSection({ items, evidence }: { items: FocusItem[]; evidence?
   const know = items.filter((f) => f.tier !== 'must_handle'); // 需要知悉项
   if (!know.length) return null; // 没有就不显示
   return (
-    <section className="card" aria-label="需要知悉">
-      <h2 style={{ margin: '0 0 4px', fontSize: 16 }}>需要知悉</h2>
-      <p className="small muted" style={{ margin: '0 0 10px' }}>以下事项随总体复核一并知悉，不需要逐条确认。</p>
+    <section className="card" aria-label="供你了解">
+      <h2 style={{ margin: '0 0 4px', fontSize: 16 }}>供你了解</h2>
+      <p className="small muted" style={{ margin: '0 0 10px' }}>以下事项随整体复核一并了解，不需要逐条确认。</p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {know.map((f, i) => (
           <div key={i} className="know-item">
@@ -99,7 +99,7 @@ export function FlowChain({ steps, note }: { steps: FlowStep[]; note: string }) 
     <section className="card" aria-label="数量变化">
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
         <h2 style={{ margin: 0, fontSize: 17 }}>数量变化</h2>
-        <span className="small muted">每一步减少了多少、为什么减少</span>
+        <span className="small muted">每步减少多少、为什么减少</span>
       </div>
       <div className="flow">
         {steps.map((s, i) => {

@@ -49,14 +49,14 @@ export default function NewStudyModal({ open, onClose, onCreated }: { open: bool
 
   const required = [{ required: true, whitespace: true, message: '请填写此项' }];
   return (
-    <Modal title="新建研究" open={open} width={720} onCancel={onClose} onOk={submit}
+    <Modal title="新建研究（旧入口）" open={open} width={720} onCancel={onClose} onOk={submit}
       okText={saving ? '正在核对MeSH并创建…' : '核对MeSH并创建'} cancelText="取消"
       footer={(_, {OkBtn, CancelBtn}) => <div style={{display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10}}>
         <Button href={hrefFor({page: 'new-plan-study'})} onClick={onClose} disabled={saving}>标准／个性化新建</Button>
         <div style={{display: 'flex', gap: 8}}><CancelBtn /><OkBtn /></div>
       </div>}
       confirmLoading={saving} cancelButtonProps={{ disabled: saving }} closable={!saving} maskClosable={!saving} keyboard={!saving}>
-      <p className="small muted">一个方剂和一个疾病独立建档。同病再次创建也会获得新的项目文件夹。</p>
+      <p className="small muted">一个方剂和一个疾病建一个独立项目；同一疾病再次创建也会生成新项目文件夹。</p>
       <Form form={form} layout="vertical" requiredMark={false} disabled={saving}>
         <Row gutter={16}>
           <Col xs={24} sm={12}><Form.Item name="formula" label="方剂名称" rules={required}><Input maxLength={2000} /></Form.Item></Col>
@@ -64,20 +64,20 @@ export default function NewStudyModal({ open, onClose, onCreated }: { open: bool
         </Row>
         <Form.Item name="herbs" label="药味清单" rules={required} extra="填写本方全部药味，用顿号或逗号分隔。"><Input.TextArea rows={2} maxLength={2000} /></Form.Item>
         <Row gutter={16}>
-          <Col xs={24} sm={16}><Form.Item name="mesh_term" label="MeSH首选词（英文）" rules={required}><Input maxLength={500} /></Form.Item></Col>
-          <Col xs={24} sm={8}><Form.Item name="mesh_id" label="MeSH编号" rules={[...required, { pattern: /^D\d{6,9}$/i, message: '填写D开头的描述词编号' }]}><Input maxLength={10} /></Form.Item></Col>
+          <Col xs={24} sm={16}><Form.Item name="mesh_term" label="MeSH 首选词（英文）" rules={required}><Input maxLength={500} /></Form.Item></Col>
+          <Col xs={24} sm={8}><Form.Item name="mesh_id" label="MeSH 编号" rules={[...required, { pattern: /^D\d{6,9}$/i, message: '填写 D 开头的 MeSH 描述词编号。' }]}><Input maxLength={10} /></Form.Item></Col>
         </Row>
-        <p className="small muted" style={{ marginTop: -8 }}>系统在线核对NLM官方首选词与编号，并保存核对证据；失败时不创建项目。</p>
+        <p className="small muted" style={{ marginTop: -8 }}>系统向 NLM 官方核对首选词和编号，并保存核对凭据。核对失败不建档。</p>
         <Row gutter={16}>
           <Col xs={24} sm={14}><Form.Item name="analysis_purpose" label="研究用途" rules={[{ required: true, message: '请选择研究用途' }]}><Radio.Group options={[{ label: '正式研究', value: 'formal_research' }, { label: '流程测试', value: 'workflow_test' }]} /></Form.Item></Col>
           <Col xs={24} sm={10}><Form.Item name="operator" label="登记人" rules={required}><Input maxLength={2000} /></Form.Item></Col>
         </Row>
-        <div className="small muted">物种：人类（9606）　范围：仅本病，不纳入亚型</div>
+        <div className="small muted">物种：人类（9606）；范围：仅本病，不含亚型。</div>
       </Form>
       {saving && <p role="status" className="small">正在向NLM官方服务核对疾病身份，请稍候。</p>}
       {error && <Alert style={{ marginTop: 12 }} type="error" showIcon message={error} />}
-      <p className="small muted">创建后进入A00，先核对登记和准备资料；此次操作不会启动分析计算。</p>
-      <p className="small muted">本窗口沿用当前固定流程；独立预览中的个性化参数尚不用于本次建档。</p>
+      <p className="small muted">建档后进入 A00 核对登记；本次不启动计算。</p>
+      <p className="small muted">本窗口使用固定流程，预览里的个性化参数暂不用于建档。</p>
     </Modal>
   );
 }

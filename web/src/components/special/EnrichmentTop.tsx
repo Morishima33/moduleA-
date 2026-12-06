@@ -33,7 +33,7 @@ export default function EnrichmentTop({ data }: { data: Record<string, EnrichIte
         <span style={{ textAlign: 'right' }}>p.adjust</span>
       </div>
       {items.length === 0 ? (
-        <div className="small muted" style={{ padding: '10px 0' }}>该类别没有展示条目。</div>
+        <div className="small muted" style={{ padding: '10px 0' }}>本类没有展示条目。</div>
       ) : (
         items.map((i) => (
           <div className="enrich-row" key={i.id}>

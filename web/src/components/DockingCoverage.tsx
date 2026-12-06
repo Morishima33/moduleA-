@@ -28,7 +28,7 @@ export default function DockingCoverage({studyId,info}:{studyId:string;info:Dock
  }
  // 技术证据默认折叠，用户只需要核对采用结构、用途和无法计算原因。
  function evidence(row:DockingCoverageRow){
-  return <Collapse size="small" items={[{key:'evidence',label:'查看两遍及来源证据',children:
+  return <Collapse size="small" items={[{key:'evidence',label:'查看两遍和来源证据',children:
    <>{row.attempts.map((a,i)=><div key={i}><strong>{a.round===1?'第一遍':'第二遍独立补救'} · {a.spec.pdb_id||a.spec.model_id||'待补'}</strong>
     <p>{a.reason_zh}</p>
     {a.top1_rmsd!=null&&<p>Top-1 RMSD：{a.top1_rmsd.toFixed(3)} Å</p>}
@@ -38,14 +38,14 @@ export default function DockingCoverage({studyId,info}:{studyId:string;info:Dock
     {!!a.environment_audit?.box_environment.length&&<p>{a.environment_audit.box_environment.map(e=>
       e.chain+':'+e.residue+e.sequence+' '+e.reason_zh).join('；')}</p>}
     </div>)}
-    <p className="small">完整原件、预测输出和质控文件见本模块归档文件。未取得结合能评分。</p>
+    <p className="small">完整原件、预测输出和质控文件见本模块归档文件。尚未取得结合能评分。</p>
    </>}]}/>;
  }
  const columns=[
   {title:'采用',width:60,render:(_:unknown,r:DockingCoverageRow)=><Checkbox aria-label={'采用'+r.symbol}
    disabled={!canEdit||!r.eligible} checked={info.confirmed?r.adopted:selected.includes(r.target_id)}
    onChange={e=>{setSelected(e.target.checked?[...selected,r.target_id]:selected.filter(x=>x!==r.target_id));setConfirmed(false)}}/>},
-  {title:'受体／HGNC',width:150,render:(_:unknown,r:DockingCoverageRow)=><><strong>{r.symbol}</strong><div className="small">{r.target_id}</div></>},
+  {title:'受体/HGNC',width:150,render:(_:unknown,r:DockingCoverageRow)=><><strong>{r.symbol}</strong><div className="small">{r.target_id}</div></>},
   {title:'A/B',dataIndex:'candidate_grade',width:55},
   {title:'拟采用结构与位点',width:185,render:(_:unknown,r:DockingCoverageRow)=><>{r.pdb_id}
    {r.spec&&<div className="small">作者链 {r.spec.chains.join('、')}；{r.spec.pocket==='reference'?'参考配体 '+r.spec.reference_code+' / '+r.spec.reference_chain+':'+r.spec.reference_sequence:'P2Rank首位口袋（详见证据）'}</div>}
@@ -54,7 +54,7 @@ export default function DockingCoverage({studyId,info}:{studyId:string;info:Dock
   {title:'处理建议与依据',render:(_:unknown,r:DockingCoverageRow)=><><p>{r.reason_zh}</p>{evidence(r)}</>}
  ];
  return <section id="a06-coverage" className="card" style={{border:'2px solid #0F5E6E',marginBottom:16}}>
-  <h3>A06 本轮可用范围：集中核查，一次确认</h3>
+  <h3>A06 本轮可用范围：集中核对，一次确认</h3>
   {!info.enabled&&<Alert type="info" message={info.disabled_reason_zh}/>}
   <p><Tag color="green">严格可用 {info.counts.strict}</Tag><Tag color="blue">探索候选 {info.counts.exploration}</Tag>
    <Tag>待补／无法计算 {info.counts.unavailable}</Tag>完整保留 {info.counts.receptors} 个受体。</p>
@@ -65,7 +65,7 @@ export default function DockingCoverage({studyId,info}:{studyId:string;info:Dock
    footer={<><Button onClick={()=>setOpen(false)}>返回</Button><Button disabled={!canEdit} loading={busy}
       onClick={()=>void save(false)}>保存草案</Button><Button type="primary" disabled={!canEdit||!confirmed||!selected.length||!reviewer.trim()||!note.trim()}
       loading={busy} onClick={()=>void save(true)}>确认本轮可用范围</Button></>}>
-   <Alert type="info" message="全选不自动保存；只采用具备证据的受体。探索口袋的概率、位置与适用范围请查看证据，确认不启动批量结合能。"/>
+   <Alert type="info" message="全选不自动保存；只采用有证据的受体。探索口袋的概率、位置和适用范围请查看证据；确认不会启动批量结合能计算。"/>
    {error&&<Alert type="error" message={error}/>}
    <p><Button disabled={!canEdit} onClick={selectAll}>全选全部可确认项</Button>
     <Button disabled={!canEdit} onClick={()=>{setSelected([]);setConfirmed(false)}}>全部取消</Button>
@@ -73,7 +73,7 @@ export default function DockingCoverage({studyId,info}:{studyId:string;info:Dock
    <Table rowKey="target_id" size="small" pagination={false} scroll={{x:900}} dataSource={info.rows} columns={columns}/>
    {!info.confirmed&&<><Input aria-label="本轮范围核验人" placeholder="实际核验人" value={reviewer} disabled={!canEdit}
        onChange={e=>{setReviewer(e.target.value);setConfirmed(false)}}/>
-    <Input.TextArea aria-label="本轮范围核验依据" placeholder="简要填写采用依据与探索解释范围" value={note} disabled={!canEdit}
+    <Input.TextArea aria-label="本轮范围核验依据" placeholder="简要填写采用依据和探索解释范围" value={note} disabled={!canEdit}
        onChange={e=>{setNote(e.target.value);setConfirmed(false)}}/>
     <Checkbox checked={confirmed} disabled={!canEdit||!selected.length} onChange={e=>setConfirmed(e.target.checked)}>
      我已核对所选结构、位点、严格／探索用途与未解决项，确认本轮可用范围；不启动批量计算

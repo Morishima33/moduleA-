@@ -45,8 +45,8 @@ export default function SystemDiseaseSourcesPanel({studyId,compact=false}:{study
  /** 补取只提交原确认；成功库与受限缺库规则均由后台实际处理。 */
  function retry(){if(!previous?.retry_enabled||disabled)return;
   Modal.confirm({title:'按原确认核验或补取疾病原件',content:<><p>沿用原获取方案、登记人和说明，仅补取可自动获取的缺失来源。</p>
-   <p>成功原件会核验复用；GeneCards、OMIM仍需本研究原始资料。补上传后请按当前状态重新确认，原请求不会自动改用新资料。</p>
-   <p>此操作不发布疾病候选或批准科研结果。</p></>,okText:'按原确认补取疾病原件',cancelText:'取消',onOk:()=>submit(previous.request)});
+   <p>成功的原件会核验复用；GeneCards、OMIM 仍需本研究原始资料。补传后请按当前状态重新确认，原请求不会自动改用新资料。</p>
+   <p>本操作不发布疾病候选，也不批准科研结果。</p></>,okText:'按原确认补取疾病原件',cancelText:'取消',onOk:()=>submit(previous.request)});
  }
  /** 仅实际确认窗口提交候选整理，登记沿用原获取；网络失败保留同内容请求号。 */
  function publishCandidates(){const pub=previous?.publication;if(!previous||!pub?.enabled||!pub.request||disabled)return;
@@ -56,10 +56,10 @@ export default function SystemDiseaseSourcesPanel({studyId,compact=false}:{study
   if(publicationRequest.current.signature!==signature)publicationRequest.current={signature,id:'diseasepublishreq_'+crypto.randomUUID().replace(/-/g,'')};
   const body:SystemSourceBindingRequest={...content,request_id:publicationRequest.current.id};
   if(compact){void submitPublication(body);return;}
-  Modal.confirm({title:'发布本研究疾病候选',content:<><p>仅使用所选获取记录的完整五库原件，按既有规则整理可追溯候选。</p>
+  Modal.confirm({title:'发布本研究疾病候选',content:<><p>只用所选获取记录的完整五库原件，按既有规则整理可追溯候选。</p>
    <p>发布登记沿用原获取登记人：{previous.request.author}。原说明：{previous.request.note}</p>
    <p>本次发布说明：{content.note}</p>
-   <p>候选记录不是标准化疾病基因集合。本次不批准科研结果、不启动标准化或下游计算；下一步由明确执行批次处理。</p></>,
+   <p>候选记录不是标准化疾病基因集合。本次不批准结果、不启动标准化或下游计算；下一步由明确执行批次处理。</p></>,
    okText:'确认发布疾病候选',cancelText:'取消',onOk:()=>submitPublication(body)});
  }
  if(compact)return <section className="card stack" aria-label="疾病资料">
@@ -88,7 +88,7 @@ export default function SystemDiseaseSourcesPanel({studyId,compact=false}:{study
   {info.historical_candidate.source_limitations_zh.map(text=><Alert key={text} type="warning" showIcon message={text}/>)}
   {info.historical_candidate.candidate_records!=null&&<p>本版原始候选记录：{info.historical_candidate.candidate_records}；不是标准化基因数。</p>}
   <Button onClick={()=>document.getElementById('historical-disease-sources')?.scrollIntoView({block:'start',behavior:'smooth'})}>查看本研究已记录的限定例外</Button>
-  <Collapse items={info.requests.map((row,i)=>({key:row.request_id,label:`历史获取 ${i+1} · ${row.state_label_zh} · ${fmtTime(row.created_at)}`,children:<div className="stack"><p>本记录是当时的获取事实；当前候选以本研究实际A02及明确例外为准。</p><Table rowKey="database" size="small" pagination={false} dataSource={row.display_sources} scroll={{x:650}} columns={[{title:'来源',dataIndex:'database'},{title:'当时状态',dataIndex:'state_label_zh'},{title:'原始记录数',dataIndex:'records_text_zh'},{title:'当时依据',dataIndex:'reason_zh'}]}/></div>}))}/>
+  <Collapse items={info.requests.map((row,i)=>({key:row.request_id,label:`历史获取 ${i+1} · ${row.state_label_zh} · ${fmtTime(row.created_at)}`,children:<div className="stack"><p>本记录是当时的获取事实；当前候选以本研究实际 A02 和明确例外为准。</p><Table rowKey="database" size="small" pagination={false} dataSource={row.display_sources} scroll={{x:650}} columns={[{title:'来源',dataIndex:'database'},{title:'当时状态',dataIndex:'state_label_zh'},{title:'原始记录数',dataIndex:'records_text_zh'},{title:'当时依据',dataIndex:'reason_zh'}]}/></div>}))}/>
  </section>;
  return <section className="card stack" id="system-disease-acquisition"><h2>补齐疾病五库原件</h2>
   <Alert showIcon type="info" message="获取和核验本研究疾病资料" description={'公共来源可补取；GeneCards、OMIM需要本研究原始资料。缺失、失败与有效0条分别保留。'+
@@ -99,7 +99,7 @@ export default function SystemDiseaseSourcesPanel({studyId,compact=false}:{study
   {!info?(!error&&<Skeleton active/>):<>
    <p>登记核验的疾病：{info.disease_identity_zh||'尚未完成'}。可自动获取：{info.automatic_databases.join('、')}；需本研究原件：{info.manual_databases.join('、')}。</p>
    {!info.enabled&&<Alert type="warning" showIcon message={info.blockers.join('；')}/>}
-   <label>疾病资料获取登记人<Input aria-label="疾病资料获取登记人" value={author} maxLength={2000} disabled={disabled} onChange={e=>{setAuthor(e.target.value);setConfirmed(false);}}/></label>
+   <label>疾病资料获取人<Input aria-label="疾病资料获取人" value={author} maxLength={2000} disabled={disabled} onChange={e=>{setAuthor(e.target.value);setConfirmed(false);}}/></label>
    <label>疾病资料获取说明<Input.TextArea aria-label="疾病资料获取说明" value={note} maxLength={2000} disabled={disabled} onChange={e=>{setNote(e.target.value);setConfirmed(false);}}/></label>
    <Checkbox checked={confirmed} disabled={disabled||!info.enabled} onChange={e=>setConfirmed(e.target.checked)}>我已核对本研究登记和方案，确认获取并保存疾病原件</Checkbox>
    <Button type="primary" loading={saving} disabled={disabled||!info.enabled||!confirmed||!author.trim()||!note.trim()} onClick={start}>确认获取疾病原件</Button>

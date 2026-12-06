@@ -55,7 +55,7 @@ export default function DockingTrial({studyId, info}: {studyId: string; info: Do
         {row.history_rmsd_A != null && `；原Top-1 RMSD ${row.history_rmsd_A.toFixed(3)} Å`}</p>
       {row.repair && <p>新增侧链原子 {row.repair.added_atoms.length} 个；已解析重原子坐标
         {row.repair.original_coordinates_unchanged ? '保持不变' : '未验证'}；未补建缺失主链。</p>}
-      <p>区域集合在计算前固定，同一受体的15个成分一致。详细盒参数和失败诊断随导出归档。</p>
+      <p>区域集合在计算前固定，同一受体的 15 个成分一致。详细盒参数和失败诊断随导出归档。</p>
       <pre style={{whiteSpace: 'pre-wrap', fontSize: 11}}>{JSON.stringify({spec: row.spec,
         regions: row.regions, environment: row.environment, attempts: row.attempts}, null, 2)}</pre>
     </>}]}/>;
@@ -68,21 +68,21 @@ export default function DockingTrial({studyId, info}: {studyId: string; info: Do
       <Tag color="blue">扩展试算</Tag> : <Tag>NA</Tag>}{r.reason_zh}{evidence(r)}</>},
   ];
   return <section id="a06-trial" className="card" style={{border: '2px solid #0F5E6E', marginBottom: 16}}>
-    <h3>15×15结合能试算表</h3><p>{info.note_zh}</p>
+    <h3>15×15 结合能试算表</h3><p>{info.note_zh}</p>
     {info.stale && <Alert type="warning" message="上游版本已改变，此试算仅供历史核查，不能作为当前结果。"/>}
     {info.state !== 'completed' ? <>
-      {info.state === 'interrupted' && <Alert type="warning" message="本次运行未完整结束，保留原文件；可在后台任务中重试。"/>}
+      {info.state === 'interrupted' && <Alert type="warning" message="本次运行未完整结束，原文件保留；可在后台任务中重试。"/>}
       <Alert type="info" message={info.progress.step_zh}/>
       <Progress percent={Math.round(info.progress.pairs_done / 225 * 100)}/>
       <p>组合 {info.progress.pairs_done}/225；区域 {info.progress.regions_done}/{info.progress.regions_total || '待准备确定'}。</p>
       <p className="small">日志、取消和失败重试见“后台任务”。完整计算结束前不填入示例分数。</p>
     </> : <>
       <p><Tag color="blue">真实评分 {info.summary?.completed}/225</Tag><Tag>NA {info.summary?.NA}</Tag>
-        <Button type="primary" onClick={() => setOpen(true)}>集中核查试算与保存</Button></p>
-      <h4>重点展示：8×8热图</h4><Scores info={info} heatmap/>
+        <Button type="primary" onClick={() => setOpen(true)}>集中核查试算并保存</Button></p>
+      <h4>重点展示：8×8 热图</h4><Scores info={info} heatmap/>
       <p className="small">红蓝渐变：评分越负红色越深，越不负蓝色越深；NA灰色。完整同批范围：
         {info.matrix?.score_range?.join(' ～ ') || '无有效评分'} kcal/mol。</p>
-      <h4>扩展筛查：15×15表</h4><Scores info={info}/>
+      <h4>扩展筛查：15×15 表</h4><Scores info={info}/>
       <p className="small">{info.matrix?.annotation_legend}</p>
       <p>{info.downloads.map(file => <Button key={file.url} href={file.url}>{file.name}</Button>)}</p>
       {info.review && <Alert type="success" message={info.review.confirmed ?
@@ -94,10 +94,10 @@ export default function DockingTrial({studyId, info}: {studyId: string; info: Do
         <Button loading={busy} disabled={!info.enabled} onClick={() => void save(false)}>保存草案</Button>
         <Button type="primary" loading={busy} disabled={!info.enabled || !checked || !reviewer.trim() || !note.trim()}
           onClick={() => void save(true)}>保存本轮试算核查</Button></>}>
-      <Alert type="info" message="只核对结构、位点、处理用途和NA原因；本次保存不代替正式A06科研批准。"/>
+      <Alert type="info" message="只核对结构、位点、用途和 NA 原因；本次保存不代替正式 A06 复核。"/>
       {error && <Alert type="error" message={error}/>}
       <Table rowKey="target_id" pagination={false} size="small" columns={columns} dataSource={info.receptors}/>
-      <Input aria-label="试算核查人" placeholder="核查人" value={reviewer} onChange={e => setReviewer(e.target.value)}/>
+      <Input aria-label="试算核验人" placeholder="核验人" value={reviewer} onChange={e => setReviewer(e.target.value)}/>
       <Input.TextArea aria-label="试算核查说明" placeholder="核查说明" value={note} onChange={e => setNote(e.target.value)}/>
       <p><Button onClick={() => setChecked(true)} disabled={!info.enabled}>勾选汇总核对</Button>
         <Button onClick={() => setChecked(false)}>取消勾选</Button></p>
