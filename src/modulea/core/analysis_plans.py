@@ -313,16 +313,18 @@ class AnalysisPlanWorkflow(AutomaticExperienceWorkflow):
             from .plan_reports import begin
             return begin(self,manifest,inputs,config,reason)
         from .plan_creation import is_plan_created
+        from science_modules.a04.plan_identity_followup import VERSION as ppi_identity_followup_version
+        ppi_revision = module == 'A04' and config.get('version') == ppi_identity_followup_version
         a03 = manifest.get('current', {}).get('A03')
         if a03 and self.run(manifest,a03)['config'].get('version') == 'A03.plan_intersection.1' and module in ('A03','A04','A05'):
-            require(config.get('version') == {'A03':'A03.plan_intersection.1','A04':'A04.plan_network.1','A05':'A05.plan_enrichment.1'}[module],
+            require(ppi_revision or config.get('version') == {'A03':'A03.plan_intersection.1','A04':'A04.plan_network.1','A05':'A05.plan_enrichment.1'}[module],
                     '上游为新方案交集，须使用对应新方案协议，不能回退固定参数流程')
         if module == 'A03_SELECT' and a03 and self.run(manifest,a03)['config'].get('version') == 'A03.plan_intersection.1':
             require(config.get('version') == 'A03.plan_selection.1',
                     '上游为新方案交集，须使用读取方案数量及排序的新版成分选择，不能沿用固定前五')
         if module != 'A00' and is_plan_created(self, manifest):
             if module in ('A01', 'A03', 'A04'):
-                require(config.get('version') == {'A01': 'A01.plan_publication.1', 'A03':'A03.plan_intersection.1', 'A04': 'A04.plan_network.1'}[module],
+                require(ppi_revision or config.get('version') == {'A01': 'A01.plan_publication.1', 'A03':'A03.plan_intersection.1', 'A04': 'A04.plan_network.1'}[module],
                         '新版研究必须使用绑定方案的科学协议，不能调用旧固定参数流程')
             if module == 'A05':
                 require(config.get('version') == 'A05.plan_enrichment.1', '新版富集须使用本方案协议，不能使用旧固定参数替代')
@@ -624,8 +626,9 @@ class AnalysisPlanWorkflow(AutomaticExperienceWorkflow):
             require(self.approved(manifest, payload["expected_a04"]),
                     "请先通过当前A04，再保存方案受体选择")
             a04_run = self.run(manifest, payload["expected_a04"])
+            from science_modules.a04.plan_identity_followup import VERSIONS as plan_ppi_versions
             require(a04_run.get("module_id") == "A04"
-                    and a04_run.get("config", {}).get("version") == "A04.plan_network.1",
+                    and a04_run.get("config", {}).get("version") in plan_ppi_versions,
                     "当前A04不是新方案网络运行")
             a04_result = self.result(manifest, payload["expected_a04"])
             require(a04_result and isinstance(a04_result.get("summary"), dict)
@@ -681,7 +684,8 @@ class AnalysisPlanWorkflow(AutomaticExperienceWorkflow):
                 and manifest["current"].get("A04") == a04
                 and self.approved(manifest, a04), "A04选择来源已失效，请刷新")
         run = self.run(manifest, a04)
-        require(run["module_id"] == "A04" and run["config"].get("version") == "A04.plan_network.1",
+        from science_modules.a04.plan_identity_followup import VERSIONS as plan_ppi_versions
+        require(run["module_id"] == "A04" and run["config"].get("version") in plan_ppi_versions,
                 "A04选择来源不是新方案运行")
         plan_records = self._analysis_plan_records(manifest)
         plan_index = next((index for index, row in enumerate(plan_records)

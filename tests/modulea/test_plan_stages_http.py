@@ -121,7 +121,10 @@ class PlanStagesHttpTests(unittest.TestCase):
         with patch.object(plan_flow, 'request', side_effect=string):
             with self.assertRaisesRegex(Exception, 'A04 已归档.*A05.*R运行失败'):
                 a03_followup.execute(workflow, self.sid, approval, rscript=__file__, progress=lambda _:None)
-        self.assertIn('A04', self.w.load(self.sid)['current'])
+        current = self.w.load(self.sid)['current']
+        self.assertIn('A04', current)
+        self.assertIn('A03_SELECT', current)
+        self.assertFalse(self.w.approved(self.w.load(self.sid), current['A03_SELECT']))
 
     def test_personalized_a03_approval_queues_both_siblings_with_the_same_review(self):
         result = self.w.execute_analysis_plan_stage(self.sid, body(self.w, self.sid, 'A03'))
@@ -136,6 +139,22 @@ class PlanStagesHttpTests(unittest.TestCase):
         payload = json.loads(self.app.tasks._raw(saved['task']['task_id'])['payload'])
         self.assertEqual(payload, {'run_id':result['run_id'], 'review_id':saved['review']['review_id'],
                                    'plan_id':self.plan['plan_id']})
+
+    def test_personalized_a04_approval_queues_receptor_draft(self):
+        from science_modules.a04 import plan_flow
+        from tests.modulea.test_plan_stages import network_request
+
+        a03 = self.w.execute_analysis_plan_stage(self.sid, body(self.w, self.sid, 'A03'))
+        self.w.review(self.sid, a03['run_id'], 'approved', '隔离测试', '确认交集')
+        with patch.object(plan_flow, 'request', side_effect=network_request):
+            a04 = self.w.execute_analysis_plan_stage(self.sid, body(self.w, self.sid, 'A04'))
+        with patch.object(self.app.tasks, '_spawn'):
+            status, saved = self.call('POST', f'/studies/{self.sid}/modules/A04/reviews', {
+                'run_id': a04['run_id'], 'expected_review_id': None, 'decision': 'approved',
+                'reviewer': '隔离测试', 'note': '确认网络', 'after': 'save'})
+        self.assertEqual(status, 201, saved)
+        self.assertEqual(saved['task']['kind'], 'a04_plan_selection')
+        self.assertIsNone(self.w.analysis_plan_info(self.sid)['a04_selection'])
 
     def test_csrf_hidden_stale_busy_and_worker_revalidation(self):
         """非法请求不入队，排队后上游改变则实际科学任务失败且不发布结果。"""

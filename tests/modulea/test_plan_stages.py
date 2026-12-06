@@ -120,6 +120,41 @@ class PlanStageTests(unittest.TestCase):
         for module in ('A03','A04','A05'):
             with self.subTest(module=module),self.assertRaises(ContractError):self.w.begin(self.sid,module,{}, {},'拒绝固定流程')
 
+    def test_ppi_identity_followup_uses_current_plan_and_keeps_unresolved(self):
+        from science_modules.a04 import plan_identity_followup as followup
+
+        a03 = self.prepare_a03()
+        def missing(method, params, opener=None):
+            result = network_request(method, params, opener)
+            rows = json.loads(result['response_text'])
+            result['response_text'] = json.dumps([row for row in rows if (
+                row.get('queryIndex') != 3 if method == 'get_string_ids' else row['stringId_B'] != '9606.4')])
+            return result
+
+        with patch.object(network, 'request', side_effect=missing):
+            old = self.w.execute_analysis_plan_stage(self.sid, body(self.w, self.sid, 'A04'))
+        before = self.w.load(self.sid)
+        lookup = {'target_id': 'HGNC:4', 'identifier': 'SYN4', 'field': 'uniprot_ids', 'names': ['G4']}
+        with (patch.object(followup, 'queries', return_value=[lookup]),
+              patch.object(followup.ppi_identity, 'queries', return_value=[lookup]),
+              patch.object(followup, 'snapshot', return_value=b'test')):
+            self.w.validators['A04'] = followup.validator(self.root, self.w.validators['A04'])
+            with patch.object(followup, 'request', return_value={
+                'url':network.BASE+'get_string_ids', 'params':followup.params('SYN4'),
+                'retrieved_at':'synthetic', 'response_text':'[]',
+            }) as retrieve:
+                result = followup.run(self.w, self.sid, a03['run_id'], old['run_id'])
+            retrieve.assert_called_once_with('get_string_ids', followup.params('SYN4'))
+            self.assertIsNone(followup.run(self.w, self.sid, a03['run_id'], result['run_id']))
+        self.assertEqual(result['summary']['required_score'], .7)
+        self.assertTrue(result['summary']['handoff_blocked'])
+        self.assertEqual(result['summary']['身份待核验数'], 1)
+        self.assertEqual(result['tables']['identity_issues'][0]['target_id'], 'HGNC:4')
+        after = self.w.load(self.sid)
+        self.assertEqual(after['reviews'], before['reviews'])
+        self.assertEqual(after['current']['A03'], a03['run_id'])
+        self.assertEqual(self.w.result(after, old['run_id']), old)
+
     def test_failed_network_keeps_mapping_and_diagnosis_without_receipt(self):
         self.prepare_a03()
         def fetch(method,params,opener=None):

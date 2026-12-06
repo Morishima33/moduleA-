@@ -1072,6 +1072,7 @@ class App:
         after = body.get("after", "save")
         workflow = self.kernel.workflow()
         downstream_plan = None
+        receptor_plan = None
         try:
             manifest = workflow.load(study_id)
             run_id = body.get("run_id") or ""
@@ -1091,6 +1092,16 @@ class App:
                     if self.tasks.active_for(study_id):
                         raise ApiError(409, 'GATE_BLOCKED', '本研究后台任务即将归档，请等任务结束后再通过 A03。')
                     downstream_plan = plans[-1]['plan_id']
+            if module_id == 'A04' and decision == 'approved' and run_id == manifest['current'].get('A04'):
+                run = workflow.run(manifest, run_id)
+                if not run.get('execution_protocol') and run['config'].get('version') in ('A04.plan_network.1', 'A04.plan_network.3'):
+                    plans = workflow._analysis_plan_records(manifest)
+                    if (plans and plans[-1]['plan']['mode'] == 'personalized'
+                            and plans[-1]['plan_id'] == run['inputs'].get('analysis_plan_id')
+                            and not any(item['expected_a04'] == run_id for item in workflow._analysis_plan_selection_records(manifest))):
+                        if self.tasks.active_for(study_id):
+                            raise ApiError(409, 'GATE_BLOCKED', '请等本研究当前任务归档后再通过 A04。')
+                        receptor_plan = plans[-1]
             review = workflow.review(study_id, run_id, decision, body.get("reviewer", ""), body.get("note", ""), body.get("expected_review_id") or None)
         except ModuleNotFoundError as error:
             # A07 通过需核对报告通路，依赖 python-docx 等报告库；本机缺少时如实说明
@@ -1111,6 +1122,13 @@ class App:
             task, created = self.tasks.submit(study_id, 'plan_a03_followup', review['reviewer'], payload)
             message = self._task_message(task) if created else ' 当前研究已有运行中任务，请在该任务结束后使用本研究计算入口。'
             return {'review':review, 'task':task if created else None, 'message_zh':'A03 复核已保存。'+message}, 201
+        if receptor_plan:
+            request = {'request_id': 'planreq_' + uuid.uuid4().hex, 'expected_a00': receptor_plan['expected_a00'],
+                       'expected_a04': run_id, 'expected_plan_id': receptor_plan['plan_id'],
+                       'author': '后台接续', 'note': '按通过的 A04 和本批方案生成待复核受体名单。'}
+            task, created = self.tasks.submit(study_id, 'a04_plan_selection', request['author'], request)
+            message = self._task_message(task) if created else ' 本研究已有活动任务，受体名单本次未入队。'
+            return {'review': review, 'task': task if created else None, 'message_zh': 'A04 复核已保存。' + message}, 201
         automatic_a00 = module_id == "A00" and manifest.get("workflow_profile") in PREUPLOAD_PROFILES
         if decision == "approved" and (after == "continue" or automatic_a00):
             prep_id = manifest.get('current', {}).get('A06_PREP')

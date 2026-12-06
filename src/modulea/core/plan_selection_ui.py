@@ -17,7 +17,7 @@ def info(workflow,sid):
     selection=value['a04_selection'];review=value['a04_selection_review'];packet=value['a06_preparation_input']
     base=[]
     if m.get('trashed'):base.append('回收站研究只读')
-    if not run or run['config'].get('version')!='A04.plan_network.1':base.append('请先生成新方案A04网络')
+    if not run or run['config'].get('version') not in ('A04.plan_network.1', 'A04.plan_network.3'):base.append('请先生成新方案A04网络')
     if not a04 or not workflow.approved(m,a04):base.append('请先通过当前A04网络')
     if not plan:base.append('当前网络没有同研究、同登记的方案')
     elif run['config'].get('analysis_parameter_hash')!=plan['plan']['parameter_hash']:base.append('A04网络和方案参数指纹不一致')

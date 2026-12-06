@@ -34,6 +34,7 @@ def execute(new_workflow, sid, payload, *, rscript, progress):
     ppi_started = Event()
 
     def ppi():
+        from science_modules.a04 import plan_identity_followup
         # A04 仍走既有指纹校验。完成其短预检后，A05 可立即开始，无需等待 STRING。
         def report(text):
             ppi_started.set()
@@ -48,15 +49,21 @@ def execute(new_workflow, sid, payload, *, rscript, progress):
                 if stage['active']:
                     run = workflow.run(workflow.load(sid), stage['current_run'])
                     if run['inputs'].get('analysis_plan_id') == payload['plan_id']:
-                        return 'A04 已有当前有效结果'
+                        report('已有 A04 网络，检查是否还需身份补查')
+                        updated = plan_identity_followup.run(workflow, sid, payload['run_id'], stage['current_run'], progress=report)
+                        return ppi_message(updated) if updated else 'A04 已有当前有效结果'
                 require(stage['enabled'], '；'.join(stage['blockers']))
                 request = {key: status[key] for key in ('expected_a00', 'expected_plan_id', 'expected_input_hash')}
                 result = workflow.execute_analysis_plan_stage(
                     sid, dict(request, stage='A04', operator=review['reviewer'], confirmed=True,
                               reason='按 A03 通过记录 ' + review['review_id'] + ' 接续'), progress=report)
-                return 'A04 已归档 ' + result['run_id']
+                updated = plan_identity_followup.run(workflow, sid, payload['run_id'], result['run_id'], progress=report)
+                return ppi_message(updated or result)
         finally:
             ppi_started.set()
+
+    def ppi_message(result):
+        return f"A04 已归档 {result['run_id']}，{result['summary'].get('身份待核验数', 0)} 项身份待核"
 
     def enrichment():
         with wait_for_parallel_publication():
@@ -85,6 +92,21 @@ def execute(new_workflow, sid, payload, *, rscript, progress):
                 messages.append(job.result())
             except Exception as error:
                 failures.append(stage + ' · ' + str(error))
+    try:
+        workflow = new_workflow()
+        current_approval(workflow, sid, payload)
+        selection = workflow.analysis_plan_compounds_info(sid)
+        if selection['current']:
+            messages.append('已有本批成分名单')
+        elif selection['enabled'] and selection['ranking']:
+            progress('按当前方案生成对接候选成分名单')
+            request = {key: selection[key] for key in ('expected_a00', 'expected_a03', 'expected_selection',
+                                                       'expected_plan_id', 'expected_input_hash')}
+            compounds = workflow.publish_analysis_plan_compounds(sid, dict(request, operator='后台接续', confirmed=True,
+                reason='按已通过的 A03 和已保存方案生成待复核名单'))
+            messages.append('成分名单已归档 ' + compounds['run_id'])
+    except Exception as error:
+        failures.append('成分名单 · ' + str(error))
     require(not failures, '；'.join(messages + failures))
     return '；'.join(messages)
 

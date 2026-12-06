@@ -316,13 +316,21 @@ def run_a04_ppi(settings: Settings, task: dict, manager: TaskManager) -> str:
 # 人工方案留存后补查，失败保留原结果，只生成A04。
 def run_a04_identity(settings: Settings, task: dict, manager: TaskManager) -> str:
     from science_modules.a04.identity_flow import run_identity
+    from science_modules.a04 import plan_identity_followup
 
     payload = json.loads(task.get("payload") or "{}")
     manager.update(
         task["task_id"],
         progress={"step_zh": "留存人工方案并按官方稳定编号补查STRING", "done": 0, "total": 1},
     )
-    result = run_identity(full_workflow(settings.data_root), task["study_id"], payload)
+    workflow = full_workflow(settings.data_root)
+    sid = task["study_id"]
+    current = workflow.run(workflow.load(sid), payload['expected_a04'])
+    if current['config']['version'] in plan_identity_followup.VERSIONS and not current.get('execution_protocol'):
+        workflow.save_identity_plan(sid, payload)
+        result = plan_identity_followup.run(workflow, sid, payload['expected_a03'], payload['expected_a04'])
+    else:
+        result = run_identity(workflow, sid, payload)
     manager.update(
         task["task_id"],
         progress={"step_zh": "身份方案已应用到新的待复核A04", "done": 1, "total": 1},

@@ -66,7 +66,8 @@ def info(workflow,sid):
             for module in parents:
                 parent=m['current'].get(module)
                 if not parent or not workflow.approved(m,parent):reasons.append('请先通过当前'+module)
-            if active and draft and inputs.get('analysis_plan_id')==draft['plan_id'] and config.get('version')=={'A03':'A03.plan_intersection.1','A04':'A04.plan_network.1'}[stage]:
+            versions = {'A03': ('A03.plan_intersection.1',), 'A04': ('A04.plan_network.1', 'A04.plan_network.3')}
+            if active and draft and inputs.get('analysis_plan_id')==draft['plan_id'] and config.get('version') in versions[stage]:
                 reasons.append('本方案已有当前有效'+stage+'，请核查或复核结果，不重复生成')
         if draft and stage in ('A03','A04'):
             a01=m['current'].get('A01')

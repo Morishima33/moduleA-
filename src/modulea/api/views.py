@@ -461,6 +461,7 @@ class Views:
             apply_candidate_context(parts,candidates_info)
         a03_id = real.get("current", {}).get("A03", "")
         ppi_enabled = bool(module_id == "A04" and not system_a04 and a03_id and not historical and not real.get("trashed") and workflow.active(real, a03_id) and workflow.approved(real, a03_id) and not self.tasks.active_for(study_id))
+        plan_ppi = module_id == 'A04' and a03_id and workflow.run(real, a03_id)['config'].get('version') == 'A03.plan_intersection.1'
         if run:
             parts["params"] = parts["params"] + self._config_params(run, parts["params"])
         coverage_info = workflow.coverage_info(real, bool(self.tasks.active_for(study_id))) if module_id == "A06_PREP" and not historical and not preparation_page and not system_structure_current else None
@@ -515,7 +516,7 @@ class Views:
             "history": history,
             "tasks": self.tasks.list(study_id, active_only=True),
             "historical": historical,
-            "ppi_run": {"enabled": ppi_enabled, "disabled_reason_zh": "" if ppi_enabled else "请先通过当前A03，并等待本研究活动任务结束；历史及回收站只读。", "expected_a03": a03_id, "expected_a04": real.get("current", {}).get("A04", "")} if module_id == "A04" and not historical else None,
+            "ppi_run": {"enabled": ppi_enabled, "disabled_reason_zh": "" if ppi_enabled else "请先通过当前A03，并等待本研究活动任务结束；历史及回收站只读。", "expected_a03": a03_id, "expected_a04": real.get("current", {}).get("A04", "")} if module_id == "A04" and not historical and not plan_ppi else None,
             "identity_plan": plan_view(workflow, real, run, result, ppi_enabled and bool(run) and workflow.active(real, run["run_id"]), historical) if module_id == "A04" and not system_a04 else None,
             "enrichment_display": enrichment_info,
             "docking_candidates": candidates_info,
