@@ -36,6 +36,18 @@ a:hover { color: #0A4350; }
 .automatic-matrix-preview table { width: 100%; min-width: 440px; border-collapse: collapse; }
 .automatic-matrix-preview caption { margin-bottom: 8px; color: #56636F; text-align: left; }
 .automatic-matrix-preview th, .automatic-matrix-preview td { padding: 6px 8px; border-bottom: 1px solid #DCE1E5; text-align: left; vertical-align: top; }
+.automatic-stage-group, .automatic-stage, .automatic-result-previews { display: grid; gap: 12px; min-width: 0; }
+.automatic-stage-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
+.automatic-stage-head h3, .automatic-stage-head h4, .automatic-stage p { margin: 0; }
+.automatic-stage-head h3 { font-size: 17px; }
+.automatic-substage { border-top: 1px solid #DCE1E5; padding-top: 10px; }
+.automatic-stage-counts { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 0; }
+.automatic-stage-counts dt { color: #56636F; font-size: 13px; }
+.automatic-stage-counts dd { margin: 0; font-weight: 600; }
+.automatic-stage details { font-size: 13px; color: #56636F; }
+.automatic-stage summary { cursor: pointer; }
+.automatic-stage details ul { margin: 6px 0 0; padding-inline-start: 20px; }
+.automatic-result-previews:empty { min-height: 1px; }
 .segs { display: flex; gap: 3px; }
 .segs span { flex: 1 1 0; height: 8px; border-radius: 2px; }
 

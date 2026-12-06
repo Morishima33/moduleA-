@@ -13,8 +13,8 @@ def info(app, req, sid):
 
     workflow = app.kernel.read_workflow()
     stages = req.query.get('stage', [None])
-    if stages not in ([None], ['A06']) or set(req.query) - {'stage'}:
-        raise ApiError(422, 'VALIDATION_FAILED', '只支持查看 A06 矩阵预览。')
+    if len(stages) != 1 or stages[0] not in (None, 'A03', 'A04', 'A05', 'A06') or set(req.query) - {'stage'}:
+        raise ApiError(422, 'VALIDATION_FAILED', '请选择一个阶段查看预览：A03、A04、A05 或 A06。')
     with workflow.handoff_read_cache():
         value = core.info(workflow, sid, stage=stages[0])
     pending_hash = value.pop('pending_input_hash', None)

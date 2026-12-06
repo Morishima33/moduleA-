@@ -146,7 +146,7 @@ export const api = {
   componentIdentityEvidence:(sid:string)=>request<import('./types').ComponentIdentityEvidence>('GET',`/studies/${sid}/analysis-plan/component-identity-evidence`),
   /** 统一批次只读及明确执行，沿用令牌与过期保护。 */
   systemPipeline: (sid:string)=>request<import('./types').SystemPipelineInfo>('GET',`/studies/${sid}/analysis-plan/system-pipeline`),
-  automaticPipeline: (sid: string, stage?: 'A06') =>
+  automaticPipeline: (sid: string, stage?: import('./types').AutomaticPreviewStage) =>
     request<import('./types').AutomaticPipelineInfo>('GET', `/studies/${sid}/analysis-plan/automatic-pipeline${qs({ stage })}`),
   startAutomaticPipeline: (sid: string, expected_input_hash: string) =>
     request<{ task: Task; message_zh: string }>('POST', `/studies/${sid}/analysis-plan/automatic-pipeline`, { expected_input_hash }),

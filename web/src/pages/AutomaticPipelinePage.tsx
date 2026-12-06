@@ -1,8 +1,8 @@
-// 文件用途：展示后台自动分析的进度、报告下载和按需查看的阶段记录。
-import { Alert, Button, Collapse, Skeleton } from 'antd';
+// 文件用途：展示后台自动分析的进度、阶段结果与报告下载。
+import { Alert, Button, Skeleton } from 'antd';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api, ApiError, apiUrl, errorText } from '../api/client';
-import type { AutomaticPipelineInfo, AutomaticPipelineStage } from '../api/types';
+import type { AutomaticPipelineInfo, AutomaticPipelineStage, AutomaticPreviewStage } from '../api/types';
 import { useApp } from '../lib/appContext';
 import { hrefFor } from '../lib/route';
 import { stateStyle } from '../lib/theme';
@@ -27,7 +27,17 @@ const stageNames: Record<string, string> = {
   A06_INPUT: '对接资料', A06_PREP: '结构准备', A06_QUALIFY: '结构质控', A06: '分子对接', A07: '报告',
 };
 const resultModules = new Set(['A00', 'A01', 'A02', 'A03', 'A03_SELECT', 'A04', 'A05', 'A06_PREP', 'A06', 'A07']);
-const previewStates = new Set(['complete', 'completed', 'reused', 'partial', 'not_applicable']);
+const previewStates = new Set(['complete', 'completed', 'reused', 'partial']);
+const stageGroups = [
+  ['A00'], ['A01'], ['A02'], ['A03', 'A03_SELECT'], ['A04', 'A04_SELECTION'], ['A05'],
+  ['A06', 'A06_INPUT', 'A06_PREP', 'A06_QUALIFY'], ['A07'],
+];
+function hasPreview(stage: string): stage is AutomaticPreviewStage {
+  return stage === 'A03' || stage === 'A04' || stage === 'A05' || stage === 'A06';
+}
+const countNames: Record<string, string> = {
+  pair_count: '对接组合', ready_pairs: '通过准备与质控', scored_pairs: '已评分', na_pairs: '未取得评分（NA）',
+};
 
 /** 优先采用接口给出的阶段名称。 */
 function stageLabel(stage: AutomaticPipelineStage) {
@@ -36,68 +46,103 @@ function stageLabel(stage: AutomaticPipelineStage) {
 
 /** 首批评分按归档原顺序显示，缺失值保留为 NA。 */
 function MatrixPreview({ preview }: { preview: NonNullable<AutomaticPipelineStage['preview']> }) {
-  return <div className="automatic-matrix-preview" tabIndex={0} role="region" aria-label="首批对接结果">
+  return <div className="automatic-matrix-preview" tabIndex={0} role="region" aria-label="对接结果预览">
     <table>
       <caption>已归档 {preview.total} 个组合，当前显示 {preview.rows.length} 个</caption>
       <thead><tr>
         <th scope="col">成分</th><th scope="col">受体</th><th scope="col">评分</th><th scope="col">状态</th><th scope="col">说明</th>
       </tr></thead>
       <tbody>{preview.rows.map((row, index) => <tr key={index}>
-        <td>{row.compound}</td><td>{row.receptor}</td><td>{row.score ?? 'NA'}</td><td>{row.state_zh}</td><td>{row.reason_zh}</td>
+        <td>{row.compound}</td><td>{row.receptor}</td><td>{row.score ?? 'NA'}</td><td>{row.state_zh}</td>
+        <td>{row.reason_zh.includes('SSL: CERTIFICATE_VERIFY_FAILED')
+          ? <span title={row.reason_zh}>受体结构下载失败，证书校验未通过</span> : row.reason_zh}</td>
       </tr>)}</tbody>
     </table>
   </div>;
 }
 
-/** 仅在 A06 展开时读取首批记录，关闭后丢弃未返回的详情。 */
-function ReadMatrixPreview({ studyId, runId }: { studyId: string; runId?: string | null }) {
-  const [preview, setPreview] = useState<AutomaticPipelineStage['preview']>(undefined);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let active = true;
-    api.automaticPipeline(studyId, 'A06').then(value => {
-      if (!active) return;
-      const stage = value.stages.find(row => row.stage === 'A06');
-      if (runId && stage?.run_id !== runId) {
-        setError('本次对接结果已更新，请刷新状态后查看。');
-      } else {
-        setPreview(stage?.preview);
-      }
-    }).catch(cause => { if (active) setError(errorText(cause)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [studyId, runId]);
-  if (loading) return <p role="status" className="small muted" style={{ margin: 0 }}>正在读取首批对接结果…</p>;
-  if (error) return <Alert type="warning" showIcon message={error} />;
-  return preview ? <MatrixPreview preview={preview} /> : null;
+function ResultPreview({ preview }: { preview: NonNullable<AutomaticPipelineStage['result_preview']>[number] }) {
+  return <div className="automatic-matrix-preview" tabIndex={0} role="region" aria-label={`${preview.title_zh}预览`}>
+    <table>
+      <caption>{preview.title_zh} · {preview.total} 条归档记录，显示前 {preview.rows.length} 条</caption>
+      <thead><tr>{preview.columns.map(column => <th scope="col" key={column}>{column}</th>)}</tr></thead>
+      <tbody>{preview.rows.map((row, index) => <tr key={index}>
+        {row.map((cell, column) => <td key={preview.columns[column]}>{cell ?? '—'}</td>)}
+      </tr>)}</tbody>
+    </table>
+  </div>;
 }
 
-/** 阶段展开后展示服务器登记的数量、原因和成果入口。 */
-function StageEvidence({ studyId, stage, stageOpen }: {
-  studyId: string; stage: AutomaticPipelineStage; stageOpen: boolean;
+/** 滚到本阶段才读取少量归档记录，锁定在页面当前展示的运行。 */
+function ReadStagePreview({ studyId, stage, runId }: { studyId: string; stage: AutomaticPreviewStage; runId: string }) {
+  const marker = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [result, setResult] = useState<AutomaticPipelineStage>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const element = marker.current;
+    if (!element) return;
+    if (typeof IntersectionObserver === 'undefined') { setVisible(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { setVisible(true); observer.disconnect(); }
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    api.automaticPipeline(studyId, stage).then(value => {
+      if (!active) return;
+      const row = value.stages.find(item => item.stage === stage);
+      if (row?.run_id !== runId) {
+        setError('结果已更新，请刷新页面。');
+      } else {
+        setResult(row);
+      }
+    }).catch(cause => { if (active) setError(errorText(cause)); });
+    return () => { active = false; };
+  }, [visible, studyId, stage, runId]);
+  return <div ref={marker} className="automatic-result-previews">
+    {error && <Alert type="warning" showIcon message={error} />}
+    {visible && !error && !result && <p role="status" className="small muted">正在读取结果…</p>}
+    {result?.preview && <MatrixPreview preview={result.preview} />}
+    {result?.result_preview?.map(preview => <ResultPreview key={preview.title_zh} preview={preview} />)}
+  </div>;
+}
+
+/** 显示数量、原因及入口，运行编号和原件随阶段按需查看。 */
+function StageResult({ studyId, stage, primary }: {
+  studyId: string; stage: AutomaticPipelineStage; primary: boolean;
 }) {
   const moduleId = stage.module_id ?? stage.stage;
   const counts = Object.entries(stage.counts ?? {});
-  const matrixAvailable = stage.stage === 'A06' && (stage.preview || previewStates.has(stage.state));
-  return <div className="stack">
-    {stage.reason_zh && <p style={{ margin: 0 }}>{stage.reason_zh}</p>}
-    {counts.length > 0 && <dl className="dl">
-      {counts.map(([label, count]) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
+  const Heading = primary ? 'h3' : 'h4';
+  const archived = stage.reason_zh === '已归档' || stage.reason_zh === '等待后台执行';
+  return <div className={primary ? 'automatic-stage' : 'automatic-stage automatic-substage'} data-stage={stage.stage}>
+    <div className="automatic-stage-head">
+      <Heading>{stage.stage === 'A06' ? 'A06 分子对接' : `${primary ? `${stage.stage} ` : ''}${stageLabel(stage)}`}</Heading>
+      <span className="small muted">{stage.state_label_zh ?? stageStates[stage.state] ?? stage.state}</span>
+    </div>
+    {stage.reason_zh && !archived && <p>{stage.reason_zh}</p>}
+    {counts.length > 0 && <dl className="automatic-stage-counts">
+      {counts.map(([label, count]) => <div key={label}><dt>{countNames[label] ?? label}</dt><dd>{count}</dd></div>)}
     </dl>}
-    {!!stage.evidence?.length && <ul style={{ margin: 0, paddingInlineStart: 22 }}>
-      {stage.evidence.map((item, index) => <li key={index}>
+    {stage.run_id && previewStates.has(stage.state) && hasPreview(stage.stage) &&
+      <ReadStagePreview key={`${studyId}:${stage.run_id}`} studyId={studyId} stage={stage.stage} runId={stage.run_id} />}
+    {stage.run_id && resultModules.has(moduleId) && <div>
+      <a href={hrefFor({ page: 'study', studyId, moduleId, runId: stage.run_id })}>
+        {stage.stage === 'A06' ? (moduleId === 'A06_PREP' ? '查看准备结果和缺项' : '查看完整矩阵')
+          : ['A03', 'A04', 'A05'].includes(stage.stage) ? '查看完整图表' : '查看本次结果'}
+      </a>
+    </div>}
+    {!!stage.evidence?.length && <details>
+      <summary>核验记录</summary>
+      <ul>{stage.evidence.map((item, index) => <li key={index}>
         {item.url ? <a href={apiUrl(item.url)}>{item.label_zh}</a> : item.label_zh}
         {(item.text_zh || item.text) && <> · {item.text_zh ?? item.text}</>}
-      </li>)}
-    </ul>}
-    {stageOpen && matrixAvailable && (stage.preview ? <MatrixPreview preview={stage.preview} /> :
-      <ReadMatrixPreview key={stage.run_id ?? stage.state} studyId={studyId} runId={stage.run_id} />)}
-    {stage.run_id && resultModules.has(moduleId) && <div>
-      <Button href={hrefFor({ page: 'study', studyId, moduleId, runId: stage.run_id })}>
-        {matrixAvailable ? '查看完整矩阵' : '查看本次结果'}
-      </Button>
-    </div>}
+      </li>)}</ul>
+    </details>}
   </div>;
 }
 
@@ -110,8 +155,6 @@ export default function AutomaticPipelinePage({ studyId }: { studyId: string }) 
   const [legacy, setLegacy] = useState(false);
   const [starting, setStarting] = useState(false);
   const [reload, setReload] = useState(0);
-  const [recordsOpen, setRecordsOpen] = useState(false);
-  const [openStages, setOpenStages] = useState<string[]>([]);
   const startLock = useRef(false);
   const running = useRef(false);
 
@@ -178,11 +221,15 @@ export default function AutomaticPipelinePage({ studyId }: { studyId: string }) 
   const status = info ? pipelineStates[info.state] : null;
   const statusColors = stateStyle(status?.tone);
   const activeStages = info?.stages.filter(stage => stage.state === 'running').map(stageLabel) ?? [];
+  const stages = new Map(info?.stages.map(stage => [stage.stage, stage]));
   return <main className="stack" style={{ maxWidth: 960, margin: '24px auto', padding: '0 16px', overflowWrap: 'anywhere' }}>
     <section className="card stack">
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 }}>
         <h1 style={{ margin: 0, fontSize: 24 }}>{info?.study_label_zh || '自动分析'}</h1>
-        <Button href={hrefFor({ page: 'study', studyId, moduleId: 'A00' })}>研究登记</Button>
+        <div className="automatic-stage-head">
+          <Button href={hrefFor({ page: 'study', studyId, moduleId: 'A00' })}>研究登记</Button>
+          <Button onClick={() => openTasks(info?.task_id ?? undefined)}>后台任务</Button>
+        </div>
       </div>
       {status && <div className="stack" role="status">
         <div><span className="pill" style={{ background: statusColors.bg, color: statusColors.fg }}>{status.label}</span></div>
@@ -212,16 +259,14 @@ export default function AutomaticPipelinePage({ studyId }: { studyId: string }) 
         </Button>)}
       </div>
     </section>}
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-start' }}>
-      <Button onClick={() => openTasks(info?.task_id ?? undefined)}>后台任务</Button>
-      {!!info?.stages.length && <Collapse style={{ flex: '1 1 240px', minWidth: 0 }}
-        onChange={keys => setRecordsOpen(keys.includes('stages'))} items={[{
-        key: 'stages', label: '阶段记录', children: <Collapse onChange={setOpenStages} items={info.stages.map(stage => ({
-          key: stage.stage,
-          label: <>{stage.stage} {stageLabel(stage)} <span className="small muted">· {stage.state_label_zh ?? stageStates[stage.state] ?? stage.state}</span></>,
-          children: <StageEvidence studyId={studyId} stage={stage} stageOpen={recordsOpen && openStages.includes(stage.stage)} />,
-        }))} />,
-      }]} />}
-    </div>
+    {!!stages.size && <section className="stack" aria-labelledby="analysis-results">
+      <h2 id="analysis-results" style={{ margin: 0, fontSize: 20 }}>分析结果</h2>
+      {stageGroups.map(group => <section className="card automatic-stage-group" key={group[0]}>
+        {group.map((key, index) => {
+          const stage = stages.get(key);
+          return stage && <StageResult key={key} studyId={studyId} stage={stage} primary={index === 0} />;
+        })}
+      </section>)}
+    </section>}
   </main>;
 }

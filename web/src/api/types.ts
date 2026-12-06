@@ -962,6 +962,8 @@ export interface TrialPreparationInfo {
 }
 /** 统一批次仅读服务端状态和原参数，首次确认不代签科研结论。 */
 export interface PipelineParameters {parameter_hash?:string;mode_label_zh?:string;parameters?:{key:string;label_zh:string;value:string|number|boolean;unit:string}[]}
+export type AutomaticPreviewStage = 'A03' | 'A04' | 'A05' | 'A06';
+
 export interface AutomaticPipelineStage {
   stage: string;
   stage_label_zh?: string;
@@ -972,6 +974,7 @@ export interface AutomaticPipelineStage {
   module_id?: string | null;
   counts?: Record<string, number | string>;
   evidence?: { label_zh: string; text?: string; text_zh?: string; url?: string }[];
+  result_preview?: { title_zh: string; columns: string[]; total: number; rows: (string | number | null)[][] }[];
   preview?: {
     total: number;
     rows: { compound: string; receptor: string; score: number | null; state_zh: string; reason_zh: string }[];

@@ -70,6 +70,23 @@ class AutomationTests(unittest.TestCase):
         self.assertIn('富集工具缺失', seen['A05']['reason_zh'])
         self.assertEqual(seen['A07']['state'], 'blocked')
 
+    def test_result_preview_is_bounded_and_only_reads_the_current_run(self):
+        workflow = Mock()
+        manifest = {'current': {'A04': 'current'}}
+        row = {'stage': 'A04', 'state': 'complete', 'run_id': 'previous'}
+        self.assertEqual(automatic._result_preview(workflow, manifest, row), row)
+        workflow.result.assert_not_called()
+        workflow.result.return_value = {'tables': {
+            'round2': [{'symbol': f'G{i}', 'target_id': str(i), 'degree': 40 - i} for i in range(12)],
+            'round1': [{'symbol': 'Other'}],
+        }}
+        row['run_id'] = 'current'
+        preview, = automatic._result_preview(workflow, manifest, row)['result_preview']
+        workflow.result.assert_called_once_with(manifest, 'current')
+        self.assertEqual(preview['total'], 12)
+        self.assertEqual(len(preview['rows']), 5)
+        self.assertEqual(preview['rows'][0], ['G0', '0', 40])
+
     def test_empty_intersection_marks_dependent_steps_inapplicable(self):
         seen = {}
         automatic.run_graph({'A03': (), 'A04': ('A03',), 'A06': ('A04',)},

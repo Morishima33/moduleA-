@@ -4,7 +4,7 @@
 
 GET `/studies/{sid}/analysis-plan/automatic-pipeline` 返回病例标题、当前状态、阶段记录和已登记报告链接。读取只查询本研究归档和后台任务索引，不排队、不重试和不触发计算。POST 同路径只接受 `expected_input_hash`，按已保存方案登记并启动一次自动分析，返回 `task` 和 `message_zh`。
 
-GET 可带单值 `stage=A06`，仅在查看该阶段时读取当前同批矩阵预览。重复 POST 不会为同一明确授权另建任务。
+GET 可带单值 `stage=A03`、`A04`、`A05` 或 `A06`。只在查看该阶段时读取当前同批少量归档记录。A03–A05 用 `result_preview` 返回表名、列名、总行数及预览行，A06 沿用 `preview` 返回矩阵预览。重复 POST 不会为同一明确授权另建任务。
 
 GET `/studies/{sid}/analysis-plan/automatic-pipeline/reports/{run_id}/files/{index}` 只下载该研究已登记的主报告或简略版，并对 HTTP 实际返回的字节核验长度和 SHA-256。任务中断由服务启动恢复，明确取消后只可从当前研究的自动分析入口重新明确启动。
 

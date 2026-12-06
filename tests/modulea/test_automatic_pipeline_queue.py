@@ -40,11 +40,14 @@ class AutomaticApiTests(unittest.TestCase):
         self.core.start.assert_not_called()
         self.app.tasks.submit.assert_not_called()
 
-    def test_only_one_explicit_matrix_query_is_accepted(self):
-        automatic_pipeline.info(self.app, SimpleNamespace(query={'stage': ['A06']}), SID)
-        self.core.info.assert_called_once_with(self.app.kernel.read_workflow.return_value, SID, stage='A06')
-        with self.assertRaises(ApiError):
-            automatic_pipeline.info(self.app, SimpleNamespace(query={'stage': ['A06', 'A06']}), SID)
+    def test_only_one_supported_stage_preview_is_accepted(self):
+        for stage in ('A03', 'A04', 'A05', 'A06'):
+            automatic_pipeline.info(self.app, SimpleNamespace(query={'stage': [stage]}), SID)
+            self.core.info.assert_called_with(self.app.kernel.read_workflow.return_value, SID, stage=stage)
+        for query in ({'stage': ['A06', 'A06']}, {'stage': ['A07']}, {'stage': ['A03'], 'run_id': ['other']}):
+            with self.assertRaises(ApiError):
+                automatic_pipeline.info(self.app, SimpleNamespace(query=query), SID)
+        self.app.tasks.submit.assert_not_called()
 
     def test_queued_task_only_receives_persisted_authorization_id(self):
         req = SimpleNamespace(json=lambda: {'expected_input_hash': SHA})

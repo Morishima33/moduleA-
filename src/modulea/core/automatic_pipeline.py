@@ -171,6 +171,9 @@ def info(workflow, sid, *, stage=None):
     if stage == 'A06' and not stale:
         row = next(item for item in stages if item['stage'] == 'A06')
         stages[stages.index(row)] = _score_preview(workflow, manifest, value, row)
+    elif stage in ('A03', 'A04', 'A05') and not stale:
+        row = next(item for item in stages if item['stage'] == stage)
+        stages[stages.index(row)] = _result_preview(workflow, manifest, row)
     message = ('资料或方案已更新，可以启动新一轮。' if stale else value.get('message_zh')
                or ('按当前登记和保存方案自动计算。' if supported else '此研究仍使用原入口。'))
     if manifest.get('trashed'):
@@ -186,6 +189,35 @@ def info(workflow, sid, *, stage=None):
             'can_start': startable, 'expected_input_hash': token if startable else None,
             'message_zh': message, 'stages': stages, 'downloads': downloads, 'blockers': blockers,
             'run_id': value.get('run_id'), 'pending_input_hash': pending}
+
+
+def _result_preview(workflow, manifest, row):
+    """读取阶段绑定的归档结果，按原顺序提供少量记录。"""
+    stage, rid = row['stage'], row.get('run_id')
+    if not rid or manifest['current'].get(stage) != rid or row['state'] not in ('complete', 'reused', 'partial'):
+        return row
+    tables = (workflow.result(manifest, rid) or {}).get('tables', {})
+
+    def table(title, columns, source, sample):
+        return {'title_zh': title, 'columns': columns, 'total': len(source), 'rows': sample}
+
+    if stage == 'A03':
+        source = tables.get('intersection_targets', [])
+        previews = [table('交集靶点', ['基因', '靶点编号'], source,
+                          [[item.get('symbol'), item.get('target_id')] for item in source[:5]])]
+    elif stage == 'A04':
+        source = tables.get('round2', [])
+        previews = [table('Degree 第二轮', ['基因', '靶点编号', '连接数'], source,
+                          [[item.get('symbol'), item.get('target_id'), item.get('degree')] for item in source[:5]])]
+    else:
+        previews = []
+        for label in ('BP', 'CC', 'MF', 'KEGG'):
+            source = tables.get(f'{label.lower()}_plan_top', [])
+            if source:
+                previews.append(table(label, ['编号', '名称', '匹配数', '校正后 P 值'], source,
+                                      [[item.get('ID'), item.get('description_zh') or item.get('Description'),
+                                        item.get('Count'), item.get('p.adjust')] for item in source[:2]]))
+    return dict(row, result_preview=[preview for preview in previews if preview['rows']])
 
 
 def _score_preview(workflow, manifest, value, row):
