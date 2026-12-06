@@ -52,7 +52,8 @@ def start(app, req, sid):
         intent = core.start(app.kernel.workflow(), sid, body['expected_input_hash'])
     except ContractError as error:
         raise from_contract(str(error)) from error
-    task, created = app.tasks.submit(sid, AUTOMATIC_PIPELINE, '自动分析', {'run_id': intent['run_id']})
+    label = '补算 A06' if intent.get('retry_a06') else '自动分析'
+    task, created = app.tasks.submit(sid, AUTOMATIC_PIPELINE, label, {'run_id': intent['run_id']})
     if not created:
         if task['kind'] == AUTOMATIC_PIPELINE and task['state'] not in ('queued', 'running'):
             return {'task': task, 'message_zh': '此自动分析已登记，可查看后台任务。'}, 200

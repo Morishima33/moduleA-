@@ -368,7 +368,9 @@ def begin(workflow,m,module,inputs,config,reason,batch_ref,parents):
 
 def _execute(workflow,sid,body,*,tools=None,progress=None):
     """内部逐阶段真实执行；全自动调度未开放，拒绝未接入阶段和客户端科学覆盖。"""
-    require(isinstance(body,dict) and set(body)=={'batch_id','stage','expected_current_run_id'},'系统阶段请求字段错误')
+    fields={'batch_id','stage','expected_current_run_id'}
+    require(isinstance(body,dict) and (set(body)==fields or (body.get('stage')=='A06_PREP'
+        and fields<=set(body)<=fields|{'official_request_retries','retry_from'})),'系统阶段请求字段错误')
     safe_id(body['batch_id'],'systembatch');require(body['stage'] in IMPLEMENTED,'系统执行尚未接通该阶段')
     require(body['stage']!='A06','系统评分须使用绑定实际资格准备的专用评分入口')
     if body['expected_current_run_id'] is not None:safe_id(body['expected_current_run_id'],'run')
@@ -376,12 +378,19 @@ def _execute(workflow,sid,body,*,tools=None,progress=None):
     ref=next((ref for ref in m.get(BATCHES,[])
               if read_json(verified_file(home,ref))['batch_id']==body['batch_id']),None)
     require(ref,'找不到本研究登记的系统批次');batch,plan=require_batch(workflow,m,ref);module=body['stage']
+    retry_from=body.get('retry_from');retry_requests=body.get('official_request_retries',False)
+    if set(body)!=fields:
+        require(retry_requests is True and batch.get('automation_file')
+            and batch.get('preparation_protocol')=='A06.system_preparation.3','官方请求重试需要本批自动执行授权')
+    if retry_from:
+        safe_id(retry_from,'run');require(retry_from==body['expected_current_run_id'],'补算必须绑定原当前准备')
     parent_modules=dependencies(module,batch.get('foundation_stage'))
     for event_ref in m.get(EVENTS,[]):
         event=read_json(verified_file(home,event_ref))
         require(event.get('schema_version')==VERSION and event.get('study_id')==sid and event.get('human_review_written') is False,
             '系统批次阶段回执归属无效')
         if event['batch_id']==body['batch_id'] and event['stage']==module and event['state']=='completed':
+            if event['request'].get('retry_from')!=retry_from:continue
             run=workflow.run(m,event['run_id']);require(workflow.active(m,run['run_id']),'本批历史阶段已失效，不能静默重跑')
             require(event['result_file']==m['runs'][event['run_id']]['result_file'] and run['batch_file']==ref,
                 '系统阶段回执与实际结果不一致')
@@ -409,11 +418,14 @@ def _execute(workflow,sid,body,*,tools=None,progress=None):
         require(tools is not None,'系统准备尚未配置固定结构工具，不启动来源或计算')
         if batch.get('preparation_protocol')=='A06.system_preparation.3':
             from science_modules.a06.system_preparation_sources import compute
+            computed=compute(workflow,m,batch,plan,ref,tools,progress or (lambda _:None),
+                retry_requests=retry_requests,retry_from=retry_from)
         elif batch.get('preparation_protocol')=='A06.system_preparation.2':
             from science_modules.a06.system_preparation_incremental import compute
+            computed=compute(workflow,m,batch,plan,ref,tools,progress or (lambda _:None))
         else:
             from science_modules.a06.system_preparation import compute
-        computed=compute(workflow,m,batch,plan,ref,tools,progress or (lambda _:None))
+            computed=compute(workflow,m,batch,plan,ref,tools,progress or (lambda _:None))
     with write_lock(workflow.root):
         m=workflow.load(sid);batch,plan=require_batch(workflow,m,ref)
         require(m['current'].get(module)==body['expected_current_run_id'],'计算前当前阶段已改变')
@@ -423,6 +435,9 @@ def _execute(workflow,sid,body,*,tools=None,progress=None):
             from . import system_decisions
             fixed=system_decisions.read_record(workflow,m,computed[0]['system_input_ref'])
             require(system_decisions.active(workflow,m,fixed),'科学计算期间系统固定准备范围已改变')
+            if retry_from:
+                source=workflow.run(m,retry_from);review=workflow.latest_review(m,source['artifact_id'])
+                require(not review or review['decision']=='approved','结构补算期间原准备被暂存或退回')
         if module=='A02':
             base=read_json(verified_file(home,computed[0]['base_run']))
             reviews=[r for r in m.get('reviews',[]) if read_json(verified_file(home,r))['artifact_id']==base['artifact_id']]

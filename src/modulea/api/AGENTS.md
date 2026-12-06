@@ -6,6 +6,8 @@ GET `/studies/{sid}/analysis-plan/automatic-pipeline` 返回病例标题、当�
 
 GET 可带单值 `stage=A03`、`A04`、`A05` 或 `A06`。只在查看该阶段时读取当前同批少量归档记录。A03–A05 用 `result_preview` 返回表名、列名、总行数及预览行，A06 沿用 `preview` 返回矩阵预览。重复 POST 不会为同一明确授权另建任务。
 
+同批 A06 如因临时官方请求或有原日志支持的 P2Rank 启动路径失败留有缺项，状态返回 `retry_preparation` 和可用的启动指纹。一次 POST 只续做该准备、资格和评分，使用原名单和科学规则，已有结构原件核验后复用。评分存在时 A06 的 `downloads` 返回同批图件与矩阵入口。补算前的报告继续可下载并标明属于补算前。
+
 GET `/studies/{sid}/analysis-plan/automatic-pipeline/reports/{run_id}/files/{index}` 只下载该研究已登记的主报告或简略版，并对 HTTP 实际返回的字节核验长度和 SHA-256。任务中断由服务启动恢复，明确取消后只可从当前研究的自动分析入口重新明确启动。
 
 ## 计算工作台继续当前个性化研究

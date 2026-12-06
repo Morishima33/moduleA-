@@ -159,14 +159,18 @@ def _arguments(home, command, run, ligand, receptor, box, binary, output):
             for i, (a, b) in enumerate(zip(actual, expected))), "构象原命令与实际参数或搜索盒不一致")
 
 
-def _execution(home, run, pair, index, ligand, receptor, binary):
+def _execution(home, run, pair, index, ligand, receptor, binary, retained=None):
     """按冻结原解析器复验原始全部模式、原子和Top-1，不改选分数更低的其他姿势。"""
     from docking_redocking import _poses, _inside_box
     ref = pair.get("execution")
     prefix = f"runs/A06/{run['run_id']}/system_scoring/scores/pair_{index:06d}/"
-    require(isinstance(ref, dict) and ref.get("path", "").startswith(prefix)
-            and ref["path"].endswith("/execution.json") and "/" not in ref["path"][len(prefix):-len("/execution.json")],
-            "构象执行证据不属于本运行实际组合")
+    fresh = (isinstance(ref, dict) and ref.get("path", "").startswith(prefix)
+             and ref["path"].endswith("/execution.json") and "/" not in ref["path"][len(prefix):-len("/execution.json")])
+    if retained:
+        require(all(pair[key] == retained[key] for key in ("execution", "state", "score", "quality")),
+                "构象与原组合保留的评分不同")
+    else:
+        require(fresh, "构象执行证据不属于本运行实际组合")
     value = read_json(verified_file(home, ref))
     require(value.get("state") == pair["state"] and fingerprint(value.get("score")) == fingerprint(pair.get("score")),
             "构象执行状态或评分与结果表不同")
@@ -175,6 +179,10 @@ def _execution(home, run, pair, index, ligand, receptor, binary):
     commands = [item for item in references if item["path"] == str(Path(ref["path"]).parent / "command.json").replace("\\", "/")]
     require(len(commands) == 1, "构象执行证据缺少唯一原命令")
     command = read_json(verified_file(home, commands[0]))
+    if retained:
+        original_binary = command["executable"]
+        require(all(original_binary[key] == binary[key] for key in ("sha256", "bytes")), "原构象的Vina已改变")
+        binary = original_binary
     output = value.get("pose") or {"path": str(Path(ref["path"]).parent / "poses.pdbqt").replace("\\", "/")}
     _arguments(home, command, run, _ligand(ligand), receptor["receptor"], receptor["box"], binary, output)
     if pair["state"] == "failed":
@@ -205,8 +213,9 @@ def _execution(home, run, pair, index, ligand, receptor, binary):
     return value
 
 
-def _scores(home, sid, run, result, fact, fixed, files):
+def _scores(home, manifest, run, result, fact, fixed, files):
     """按本批固定笛卡尔顺序核验全部组合，只为通过关联核验的原件提供链接。"""
+    sid = manifest["study_id"]
     refs = result["tables"].get("scoring_packet", [])
     require(len(refs) == 1, "评分证据缺少唯一实际归档包")
     packet = read_json(verified_file(home, refs[0]))
@@ -219,6 +228,15 @@ def _scores(home, sid, run, result, fact, fixed, files):
     compounds = {r["compound_id"]: r for r in fact["compounds"]}
     receptors = {r["target_id"]: r for r in fact["receptors"]}
     pairs, table = packet["pairs"], result["tables"]["plan_scoring_pairs"]
+    retained = {}
+    if run["config"]["version"] == "A06.system_scoring.3":
+        request = read_json(verified_file(home, run["inputs"]["scoring_request"]))
+        if request.get("retained_scoring"):
+            from science_modules.a06.system_scoring_sources import retained_pairs
+            previous = request["request"]["expected_scoring_run_id"]
+            require(manifest["runs"].get(previous) == request["retained_scoring"], "原组合评分归档索引已改变")
+            prep = read_json(verified_file(home, run["inputs"]["preparation_run"]))
+            retained = retained_pairs(home, {"request":request,"preparation":prep,"config":run["config"],"planned_pairs":pairs})
     expected = [(c["compound_id"], r["target_id"]) for c in fixed["compounds"] for r in fixed["receptors"]]
     require([(r["compound_id"], r["target_id"]) for r in pairs] == expected and len(table) == len(pairs),
             "构象证据未覆盖本批原固定组合或次序不同")
@@ -235,7 +253,7 @@ def _scores(home, sid, run, result, fact, fixed, files):
                    state_zh={"completed": "已评分", "failed": "评分失败", "NA": "准备NA"}.get(pair["state"], pair["state"]))
         if pair["state"] in ("completed", "failed"):
             evidence = _receptor(receptors[pair["target_id"]])
-            value = _execution(home, run, pair, index, compounds[pair["compound_id"]], evidence, binary)
+            value = _execution(home, run, pair, index, compounds[pair["compound_id"]], evidence, binary, retained.get(index))
             require(shown.get("execution_path") == pair["execution"]["path"], "构象文件与表格指向了不同执行")
             row.update(box=deepcopy(evidence["box"]), failure_kind=value.get("failure_kind"))
             if pair["state"] == "completed":
@@ -271,6 +289,6 @@ def build(workflow, manifest, run, result, fixed, files):
     return {"schema_version": VERSION, "integrity": "verified", "read_only": True,
             "study_id": sid, "run_id": run["run_id"], "input_key": fixed["input_key"],
             "preparation": _preparation_rows(home, sid, fact, fixed, files),
-            "scores": _scores(home, sid, run, result, fact, fixed, files) if scoring else [],
+            "scores": _scores(home, manifest, run, result, fact, fixed, files) if scoring else [],
             "message_zh": "只读本批原件：准备依据与实际Top-1构象分别核对；未记录不表示检查通过。正常对象无须逐项确认，异常保持原规则。",
             "error_zh": ""}

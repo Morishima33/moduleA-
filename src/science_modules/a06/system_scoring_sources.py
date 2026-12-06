@@ -22,6 +22,62 @@ def configuration(preparation):
         'cpu_per_pair':1,'parallel_pairs':1,'timeout_seconds':1800,'automatic_approval':False}
 
 
+def retained_binding(workflow,manifest,prep,previous_id):
+    """只有本批临时来源补算可以引用原评分，主动换方案仍按原行为处理。"""
+    home=workflow.location(manifest['study_id'])
+    source=read_json(verified_file(home,prep['inputs']['source_preparation_run']))
+    session=read_json(verified_file(home,source['inputs']['preparation_session']))
+    prior=workflow.run(manifest,previous_id)
+    retry_from=session['binding'].get('retry_from')
+    if not retry_from:return None
+    review=workflow.latest_review(manifest,prior['artifact_id']);result=workflow.result(manifest,previous_id)
+    require(prior['config']==configuration(prep) and prior['parent_runs']=={'A06_PREP':retry_from}
+        and prior['batch_file']==prep['batch_file'] and prior['inputs']['system_input_ref']==prep['inputs']['system_input_ref']
+        and result and (not review or review['decision']=='approved'),'原评分与补算准备不同或已有暂存、退回')
+    return deepcopy(manifest['runs'][previous_id])
+
+
+def retained_pairs(home,data):
+    """从已登记的旧评分包取本批原命令和构象，不重新执行旧组合。"""
+    binding=data['request'].get('retained_scoring')
+    if not binding:return {}
+    prior=read_json(verified_file(home,binding['run_file']))
+    result=read_json(verified_file(home,binding['result_file']))
+    source=read_json(verified_file(home,data['preparation']['inputs']['source_preparation_run']))
+    session=read_json(verified_file(home,source['inputs']['preparation_session']))
+    require(prior['run_id']==result['run_id']==data['request']['request']['expected_scoring_run_id']
+        and prior['study_id']==result['study_id']==data['preparation']['study_id']
+        and prior['config']==data['config'] and prior['batch_file']==data['preparation']['batch_file']
+        and prior['parent_runs']=={'A06_PREP':session['binding']['retry_from']}
+        and prior['inputs']['system_input_ref']==data['preparation']['inputs']['system_input_ref'],'保留评分不是本批原固定范围')
+    packet=read_json(verified_file(home,result['tables']['scoring_packet'][0]))
+    require(packet['run_id']==prior['run_id'] and packet['configuration']==data['config']
+        and [(x['compound_id'],x['target_id']) for x in packet['pairs']]==[
+            (x['compound_id'],x['target_id']) for x in data['planned_pairs']],'原评分组合或顺序已改变')
+    return {i:r for i,r in enumerate(packet['pairs'],1) if r['execution']}
+
+
+def check_retained_active(workflow,manifest,request):
+    """保留评分的原登记和最新科研决定在补算期间仍有效。"""
+    retained=request.get('retained_scoring')
+    if retained:
+        previous=request['request']['expected_scoring_run_id']
+        require(manifest['runs'].get(previous)==retained,'补算期间原评分登记已改变')
+        review=workflow.latest_review(manifest,workflow.run(manifest,previous)['artifact_id'])
+        require(not review or review['decision']=='approved','补算期间原评分被暂存或退回')
+
+
+def validate_retained(home,row,ligand,receptor,box,config,binary):
+    """原命令与构象仍需按现准备原件和真实工具指纹独立复验。"""
+    ref=row['execution'];value=read_json(verified_file(home,ref))
+    command=next(item for item in value['files'] if item['path'].endswith('/command.json'))
+    executable=read_json(verified_file(home,command))['executable']
+    require(executable['sha256']==file_record(home,binary,'scoring_vina')['sha256'],'原评分使用的Vina已改变')
+    actual=validate_pair(home,ref,verified_file(home,executable),ligand,receptor,box,config)
+    require(all(actual[k]==row[k] for k in ('state','score','reason_zh')),'原评分与实际构象不同')
+    return actual
+
+
 def derive(root,sid,inputs):
     from .system_qualification_sources import validator,VERSION as QUALIFICATION
     home=Path(root)/'studies'/sid;prep=read_json(verified_file(home,inputs['preparation_run']))
@@ -52,16 +108,23 @@ def receptor_evidence(row):
 def expected_rows(home,data,pairs,binary,run_id):
     require(len(pairs)==len(data['planned_pairs']),'系统评分组合数不完整')
     compounds={r['compound_id']:r for r in data['compounds']};receptors={r['target_id']:r for r in data['receptors']};rows=[]
+    retained=retained_pairs(home,data)
     for index,(planned,supplied) in enumerate(zip(data['planned_pairs'],pairs),1):
         receptor=receptors[planned['target_id']];row=dict(planned,quality=receptor['quality'],execution=None)
         if planned['state']=='ready':
             ref=supplied.get('execution');prefix=f'runs/A06/{run_id}/system_scoring/scores/pair_{index:06d}/'
-            require(ref and ref['path'].startswith(prefix) and ref['path'].endswith('/execution.json')
-                and '/' not in ref['path'][len(prefix):-len('/execution.json')],'系统评分执行证据不属于实际组合')
             evidence=receptor_evidence(receptor)
-            value=validate_pair(home,ref,binary,ligand_record(compounds[planned['compound_id']]),evidence['receptor'],evidence['box'],data['config'])
+            ligand=ligand_record(compounds[planned['compound_id']])
+            if index in retained:
+                old=retained[index];require(ref==old['execution'] and receptor['quality']==old['quality'],'原组合评分或质控等级被替换')
+                value=validate_retained(home,old,ligand,evidence['receptor'],evidence['box'],data['config'],binary)
+            else:
+                require(ref and ref['path'].startswith(prefix) and ref['path'].endswith('/execution.json')
+                    and '/' not in ref['path'][len(prefix):-len('/execution.json')],'系统评分执行证据不属于实际组合')
+                value=validate_pair(home,ref,binary,ligand,evidence['receptor'],evidence['box'],data['config'])
             row.update(state=value['state'],score=value['score'],reason_zh=value['reason_zh'],execution=ref)
-        else:require(planned['state']=='NA' and planned['score'] is None and planned['reason_zh'],'系统评分不能把未核实输入填零')
+        else:require(index not in retained and planned['state']=='NA' and planned['score'] is None and planned['reason_zh'],
+            '补算不能使原可评分组合失效或把未核实输入填零')
         rows.append(row)
     require(fingerprint(rows)==fingerprint(pairs),'系统评分与同批实际Top1证据不同')
     return rows
@@ -107,14 +170,22 @@ def compute(workflow,sid,run,tools,progress):
         else:destination.write_bytes(path.read_bytes())
         implementations.append(file_record(home,destination,'system_scoring_implementation'))
     compounds={r['compound_id']:r for r in data['compounds']};receptors={r['target_id']:r for r in data['receptors']};rows=[];recovered=[]
+    retained=retained_pairs(home,data);retained_files=[]
     for index,planned in enumerate(data['planned_pairs'],1):
         m=workflow.load(sid);require(workflow.active(m,run['run_id']),'评分过程中实际准备或人工决定已改变，停止后续组合')
+        check_retained_active(workflow,m,data['request'])
         receptor=receptors[planned['target_id']];row=dict(planned,quality=receptor['quality'],execution=None)
         if planned['state']=='ready':
             evidence=receptor_evidence(receptor);pair_folder=folder/'scores'/f'pair_{index:06d}'
             candidates=list(pair_folder.glob('*/execution.json')) if pair_folder.exists() else []
             require(len(candidates)<=1,'同组合存在多个完整执行结果，不能静默择优')
-            if candidates:
+            if index in retained:
+                old=retained[index];ref=old['execution']
+                value=validate_retained(home,old,ligand_record(compounds[planned['compound_id']]),
+                    evidence['receptor'],evidence['box'],run['config'],binary)
+                recovered.append(ref);retained_files.extend([ref,*value['files']])
+                progress(f'复用原组合评分记录 {index}/{len(data["planned_pairs"])}')
+            elif candidates:
                 ref=file_record(home,candidates[0],'scoring_execution')
                 value=validate_pair(home,ref,binary,ligand_record(compounds[planned['compound_id']]),evidence['receptor'],evidence['box'],run['config'])
                 recovered.append(ref)
@@ -130,7 +201,7 @@ def compute(workflow,sid,run,tools,progress):
     recovery={'schema_version':'A06.system_scoring_recovery.1','study_id':sid,'run_id':run['run_id'],'reused_executions':recovered,
         'only_unfinished_pairs_executed':True,'human_review_written':False}
     recovery_path=folder/'recoveries'/(new_id('recovery')+'.json');write_json(recovery_path,recovery);recovery_ref=file_record(home,recovery_path,'system_scoring_recovery')
-    files=[file_record(home,p,'system_scoring_evidence') for p in folder.rglob('*') if p.is_file() and p.name!='packet.json']
+    files=[file_record(home,p,'system_scoring_evidence') for p in folder.rglob('*') if p.is_file() and p.name!='packet.json']+retained_files
     packet={'schema_version':VERSION,'study_id':sid,'run_id':run['run_id'],'inputs':run['inputs'],'configuration':run['config'],
         'binary':file_record(home,binary,'scoring_vina'),'pairs':rows,'summary':stats,'matrix_csv':file_record(home,matrix,'scoring_matrix_csv'),
         'files':files,'recovery':recovery_ref,'implementation_files':implementations}

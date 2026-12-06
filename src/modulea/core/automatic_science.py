@@ -66,7 +66,8 @@ def _prime_rcsb_trust(progress):
     native = Path(system_root) / 'System32' / 'curl.exe'
     if not native.is_file():
         return
-    for url in ('https://search.rcsb.org/rcsbsearch/v2/query', 'https://data.rcsb.org/'):
+    for url in ('https://search.rcsb.org/rcsbsearch/v2/query', 'https://data.rcsb.org/', 'https://files.rcsb.org/',
+                'https://rest.genenames.org/', 'https://rest.uniprot.org/'):
         try:
             with urlopen(Request(url, method='HEAD'), timeout=8):
                 pass
@@ -78,6 +79,21 @@ def _prime_rcsb_trust(progress):
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, check=False)
                 except (OSError, subprocess.TimeoutExpired):
                     pass
+
+
+def _configure_p2rank_java(progress):
+    """Windows 固定 P2Rank 脚本需读取当前子进程的 JAVA_HOME。"""
+    import os
+    import sys
+    if sys.platform!='win32':return
+    from contracts import ContractError
+    from science_modules.a06.system_rescue_runtime import _java_home
+    try:
+        os.environ['JAVA_HOME']=str(_java_home())
+    except ContractError as error:
+        progress('无法定位 P2Rank 的 Java：'+str(error))
+    else:
+        progress('已核对 P2Rank 的 Java 路径')
 
 
 class Stages:
@@ -212,9 +228,18 @@ class Stages:
         workflow = self._workflow()
         if stage == 'A05' and not any(self.plan['parameters'][key] for key in ('a05.include_go', 'a05.include_kegg')):
             return _row(stage, 'not_applicable', '方案未选择 GO 或 KEGG')
+        retry=self.intent.get('retry_a06')
         with workflow.handoff_read_cache():
             manifest = self._guard(workflow)
-            if stage in ('A00', 'A01', 'A02', 'A03', 'A03_SELECT', 'A04', 'A05', 'A06_PREP'):
+            if retry and stage=='A06_PREP' and manifest['current'].get(stage)!=retry['preparation_run']:
+                from .system_preparation_checkpoints_v2 import read_session
+                current=workflow.run(manifest,manifest['current'][stage]);home=self.home
+                source=(read_json(verified_file(home,current['inputs']['source_preparation_run']))
+                        if current['config']['version']=='A06.system_qualification.3' else current)
+                session=read_session(workflow,manifest,source['inputs']['preparation_session'])
+                require(session['binding'].get('retry_from')==retry['preparation_run'],'已有其他结构准备，停止补算')
+                return self._result(workflow,stage,current['run_id'],reused=True)
+            if stage in ('A00', 'A01', 'A02', 'A03', 'A03_SELECT', 'A04', 'A05', 'A06_PREP') and not retry:
                 reused = self._reuse(workflow, manifest, stage)
                 if reused:
                     return reused
@@ -245,11 +270,16 @@ class Stages:
         elif stage == 'A06':
             return self._score(workflow, manifest, batch)
         else:
+            request={'batch_id':batch['batch_id'],'stage':stage,'expected_current_run_id':manifest['current'].get(stage)}
             if stage == 'A06_PREP' and self.tools:
                 _prime_rcsb_trust(self.progress)
+                if self.intent.get('official_request_retries'):
+                    _configure_p2rank_java(self.progress)
+                    request['official_request_retries']=True
+                if retry:
+                    request['retry_from']=retry['preparation_run']
             result = workflow.execute_analysis_plan_system_stage(
-                self.sid, {'batch_id': batch['batch_id'], 'stage': stage,
-                           'expected_current_run_id': manifest['current'].get(stage)},
+                self.sid, request,
                 tools=self.tools, progress=self.progress)
         return self._result(workflow, stage, result['run_id'])
 

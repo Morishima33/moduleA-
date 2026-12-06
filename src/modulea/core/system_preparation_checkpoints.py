@@ -72,7 +72,9 @@ def find_session(w,m,batch_ref,input_ref,binding):
     found=[]
     for ref in m.get(SESSIONS,[]):
         value=read_session(w,m,ref)
-        if value['batch_file']==batch_ref and value['system_input_ref']==input_ref:found.append((ref,value))
+        if (value['batch_file']==batch_ref and value['system_input_ref']==input_ref
+                and value['binding'].get('retry_from') == binding.get('retry_from')):
+            found.append((ref,value))
     require(len(found)<=1,'同一准备输入存在竞争会话，不能择优恢复')
     if found:
         ref,value=found[0];require(value['binding']==binding,'准备参数、工具或科学实现已改变，不能沿用旧对象或静默重算')

@@ -50,13 +50,18 @@ def evidence(home,folder):
     return [file_record(home,p,'preparation_object_evidence') for p in folder.rglob('*') if p.is_file()]
 
 
-def session(w,m,batch,batch_ref,input_ref,packet,config,executable):
+def session(w,m,batch,batch_ref,input_ref,packet,config,executable,*,retry_requests=False,retry_from=None):
     """固定同批参数、实际工具与全部科学实现，兼容性变化不另起会话掩盖。"""
     from modulea.core import system_preparation_checkpoints_v2 as checkpoints
     home=w.location(m['study_id']);src=Path(__file__).resolve().parents[2]
-    implementation={name:(src/name).read_bytes() for name in CODE_NAMES}
+    names=CODE_NAMES+('science_modules/a06/official_structure_requests.py',) if retry_requests else CODE_NAMES
+    implementation={name:(src/name).read_bytes() for name in names}
     binding={'input_hash':fingerprint(packet),'configuration':config,'vina_sha256':hashlib.sha256(executable.read_bytes()).hexdigest(),
         'implementation_sha256':{name:hashlib.sha256(raw).hexdigest() for name,raw in implementation.items()}}
+    if retry_from:
+        binding['retry_from']=retry_from
+    if retry_requests:
+        binding['official_request_retries']=True
     previous=checkpoints.find_session(w,m,batch_ref,input_ref,binding)
     if previous:return previous
     folder=home/'decisions/analysis_plans/system_batches'/batch['batch_id']/'acquisition/A06_PREP'/new_id('prepsession')
@@ -79,7 +84,8 @@ def connect_object(w,sid,session_ref,value,packet,kind,index,progress):
     identities=bound_sources(w,m,packet) if kind=='compound' else {}
     subset=dict(packet,source_identities=identities,compounds=[packet['compounds'][index]] if kind=='compound' else [],
         receptors=[packet['receptors'][index]] if kind=='receptor' else [])
-    connection=legacy.connect(home,subset,folder,progress);connection['id']=value['session_id']
+    options={'retry_requests':True} if value['binding'].get('official_request_retries') else {}
+    connection=legacy.connect(home,subset,folder,progress,**options);connection['id']=value['session_id']
     require(len(connection[key])==1 and not connection['receptors' if kind=='compound' else 'compounds'],'单对象来源改变了固定范围')
     if kind=='compound':
         connection[key][0]['original_sources']=deepcopy(identities[packet['compounds'][index]['compound_id']])
@@ -126,22 +132,77 @@ def prepare_object(w,sid,session_ref,value,kind,index,source_ref,connection,tool
     return cp.append(w,sid,session_ref,'preparation',kind,index,rows[0],evidence(home,folder),[source_ref,*attempt_refs])
 
 
-def compute(w,m,batch,record,batch_ref,tools,progress):
+def _baseline(w,m,batch_ref,input_ref,retry_from,config,binary):
+    """同批只接当前资格中可自动重试的原对象，其余完整检查点原样留下。"""
+    from modulea.core import system_preparation_checkpoints_v2 as cp
+    from modulea.core.automatic_pipeline import retry_objects,retry_tool_objects
+    home=w.location(m['study_id']);qualified=w.run(m,retry_from);result=w.result(m,retry_from)
+    wanted=retry_objects(result);tool_only=retry_tool_objects(home,qualified,result)-wanted
+    require(m['current'].get('A06_PREP')==retry_from and qualified['config']['version']=='A06.system_qualification.3'
+        and qualified['batch_file']==batch_ref and qualified['inputs']['system_input_ref']==input_ref
+        and w.active(m,retry_from) and (wanted or tool_only),'本批没有可补的原准备对象，或原资格已经改变')
+    review=w.latest_review(m,qualified['artifact_id'])
+    require(not review or review['decision']=='approved','原准备已有明确暂存或退回')
+    source=read_json(verified_file(home,qualified['inputs']['source_preparation_run']))
+    completed=cp.read_packet(w,m,source['inputs']['preparation_completed'])
+    old=cp.read_session(w,m,completed['session_ref'])
+    require(old['batch_file']==batch_ref and old['system_input_ref']==input_ref and old['configuration']==config
+        and old['vina_sha256']==hashlib.sha256(binary.read_bytes()).hexdigest(),'补算的固定范围、原配置或Vina不同')
+    kept={}
+    for ref in completed['object_records']:
+        item=cp.read_object(w,m,ref)
+        kept.setdefault((item['object_type'],item['object_index']),[]).append((ref,item))
+    return wanted,tool_only,kept
+
+
+def _reuse_object(w,sid,session_ref,value,kind,index,records,*,source_only=False):
+    """将本对象已登记的原件和完整质控链绑定到新会话，原件不复制、不重跑。"""
+    from modulea.core import system_preparation_checkpoints_v2 as cp
+    restored={};source=prepared=None
+    for old,item in records:
+        stage=item['stage'];candidate=item['candidate_index']
+        if source_only and stage!='source':continue
+        deps=[restored[ref['path']] for ref in item['dependencies']]
+        existing=cp.latest(w,w.load(sid),session_ref,stage,kind,index,candidate)
+        if existing:
+            require(existing[1]['payload']==item['payload'] and existing[1]['dependencies']==deps,'恢复对象原证据已改变')
+            ref,saved=existing
+        else:
+            ref,saved=cp.append(w,sid,session_ref,stage,kind,index,item['payload'],item['files'],deps,candidate)
+        restored[old['path']]=ref
+        if stage=='source':source=(ref,saved)
+        if stage=='preparation':prepared=(ref,saved)
+    require(source and (source_only or prepared),'缺少同批可复用的对象准备记录')
+    return source,prepared
+
+
+def compute(w,m,batch,record,batch_ref,tools,progress,*,retry_requests=False,retry_from=None):
     """逐对象即时归档，不等整包；全包发布核查失败时仅复验已登记完整事实。"""
     from modulea.core import system_decisions,system_preparation_checkpoints_v2 as cp
     sid=m['study_id'];home=w.location(sid);input_ref,fixed=system_decisions.current(w,m,batch['batch_id'],'A06_INPUT')
     require(fixed,'请先生成本批系统固定准备范围');packet,plan=original.read_input(w,m,input_ref,batch_ref)
     require(packet['pair_count']>0,'本批固定准备范围为空，不启动结构工具')
     tools=Path(tools);binary=legacy._version(tools);config=configuration(plan)
-    session_ref,value=session(w,m,batch,batch_ref,input_ref,packet,config,binary)
+    wanted,tool_only,kept=_baseline(w,m,batch_ref,input_ref,retry_from,config,binary) if retry_from else (set(),set(),{})
+    session_ref,value=session(w,m,batch,batch_ref,input_ref,packet,config,binary,
+        retry_requests=retry_requests,retry_from=retry_from)
     for ref in w.load(sid).get(cp.PACKETS,[]):
         saved=cp.read_packet(w,w.load(sid),ref)
         if saved['session_ref']==session_ref:return output(w,m,batch,record,batch_ref,input_ref,packet,config,session_ref,ref,saved['fact'])
     connections={'id':value['session_id'],'compounds':[],'receptors':[],'files':[]};compounds=[];receptors=[];object_records=[]
     for kind,rows,prepared in (('compound',packet['compounds'],compounds),('receptor',packet['receptors'],receptors)):
         for index,row in enumerate(rows):
-            source_ref,source=connect_object(w,sid,session_ref,value,packet,kind,index,progress)
-            prepared_ref,result=prepare_object(w,sid,session_ref,value,kind,index,source_ref,source['payload'],tools,progress)
+            identifier=row.get('compound_id',row.get('target_id'))
+            if (kind,identifier) in tool_only:
+                (source_ref,source),_=_reuse_object(w,sid,session_ref,value,kind,index,kept[(kind,index)],source_only=True)
+                progress('已复用原结构文件，仅重做工具失败的准备：'+identifier)
+                prepared_ref,result=prepare_object(w,sid,session_ref,value,kind,index,source_ref,source['payload'],tools,progress)
+            elif retry_from and (kind,identifier) not in wanted:
+                (source_ref,source),(prepared_ref,result)=_reuse_object(w,sid,session_ref,value,kind,index,kept[(kind,index)])
+                progress('已复用原准备对象：'+identifier)
+            else:
+                source_ref,source=connect_object(w,sid,session_ref,value,packet,kind,index,progress)
+                prepared_ref,result=prepare_object(w,sid,session_ref,value,kind,index,source_ref,source['payload'],tools,progress)
             key='compounds' if kind=='compound' else 'receptors';connections[key].extend(source['payload'][key]);connections['files'].extend(source['payload']['files'])
             prepared.append(result['payload']);object_records.extend([source_ref,*result['dependencies'][1:],prepared_ref])
             progress('已保存准备对象：'+str(row.get('compound_id',row.get('target_id'))))
@@ -185,7 +246,9 @@ def validator(root,previous):
         require(inputs['analysis_plan_file']==packet['plan_ref'] and inputs['analysis_parameter_hash']==plan['parameter_hash']
             and all(run['parent_runs'][key]==packet['runs'][key] for key in ('A03','A03_SELECT','A04'))
             and run['parent_validation_records']==session['parent_validation_records']
-            and set(session['binding']['implementation_sha256'])==set(CODE_NAMES),'逐对象准备实际父依赖、方案或实现快照不同')
+            and set(session['binding']['implementation_sha256'])==(set(CODE_NAMES)|(
+                {'science_modules/a06/official_structure_requests.py'} if session['binding'].get('official_request_retries') else set())),
+            '逐对象准备实际父依赖、方案或实现快照不同')
         fact=read_json(verified_file(home,inputs['preparation_fact']))
         require(fact['schema_version']==VERSION and fact['study_id']==run['study_id'] and fact['human_review_written'] is False
             and fact['session_ref']==inputs['preparation_session'] and fact['object_records']==completed['object_records']

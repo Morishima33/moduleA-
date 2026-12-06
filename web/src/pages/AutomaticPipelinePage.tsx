@@ -19,7 +19,7 @@ const pipelineStates = {
 const stageStates: Record<string, string> = {
   idle: '未开始', waiting: '等待上游', pending: '等待执行', queued: '已排队', running: '进行中',
   complete: '完成', completed: '完成', reused: '已复用', partial: '部分结果',
-  not_applicable: '不适用', skipped: '已跳过', blocked: '条件不足', failed: '失败', paused: '已暂停',
+  not_applicable: '不适用', skipped: '已跳过', blocked: '条件不足', failed: '失败', paused: '已暂停', unchanged: '沿用原状态',
 };
 const stageNames: Record<string, string> = {
   A00: '研究登记', A01: '方剂靶点', A02: '疾病靶点', A03: '交集',
@@ -135,6 +135,9 @@ function StageResult({ studyId, stage, primary }: {
         {stage.stage === 'A06' ? (moduleId === 'A06_PREP' ? '查看准备结果和缺项' : '查看完整矩阵')
           : ['A03', 'A04', 'A05'].includes(stage.stage) ? '查看完整图表' : '查看本次结果'}
       </a>
+    </div>}
+    {!!stage.downloads?.length && <div className="automatic-stage-head">
+      {stage.downloads.map(file => <a key={file.url} href={apiUrl(file.url)}>{file.label_zh}</a>)}
     </div>}
     {!!stage.evidence?.length && <details>
       <summary>核验记录</summary>

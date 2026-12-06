@@ -136,6 +136,53 @@ def _label(intake):
     return ' 与 '.join(value for value in (intake.get('formula'), intake.get('disease')) if value)
 
 
+def retry_objects(result):
+    """只补临时来源失败，保留参数化、质控失败和永久缺失。"""
+    return {(row['object_type'], row['object_id']) for row in result['tables'].get('source_diagnostics', [])
+            if row.get('retryable') is True and row.get('failure_code') == 'request_failed'
+            and row['object_type'] in ('compound', 'receptor')}
+
+
+def retry_tool_objects(home, run, result):
+    """已归档 P2Rank 启动路径失败可重做准备，结构或口袋不合格继续保留。"""
+    candidates={row['target_id'] for row in result['tables'].get('receptor_preparation',[]) if row['state']=='NA'}
+    if not candidates:
+        return set()
+    fact=read_json(verified_file(home,run['inputs']['source_preparation_fact']))
+    retry=set()
+    for row in fact['receptors']:
+        if row['target_id'] not in candidates:continue
+        for trace in row.get('attempts',[]):
+            evidence=trace['evidence']
+            if evidence.get('error_zh')!='P2Rank第1次运行失败':continue
+            for ref in evidence['files']:
+                if not ref['path'].endswith('/p2rank/repeat_1_execution.json'):continue
+                log=read_json(verified_file(home,ref));error=log.get('stderr','').lower()
+                if log.get('returncode')==1 and not log.get('stdout','').strip() and any(
+                        phrase in error for phrase in ('找不到指定的路径','cannot find the path specified','ϵͳ�Ҳ���ָ����·����'.lower())):
+                    retry.add(('receptor',row['target_id']))
+    return retry
+
+
+def _retry_preparation(workflow, manifest, value):
+    """仅在同一方案的已归档 A06 缺少临时来源时开放补算。"""
+    stages=value.get('stages',{});score=stages.get('A06',{});prep=stages.get('A06_QUALIFY',{}).get('run_id')
+    if value.get('state')!='partial' or score.get('state')!='partial' or not prep or prep!=manifest['current'].get('A06_PREP'):
+        return None
+    run=workflow.run(manifest,prep)
+    if run['config']['version']!='A06.system_qualification.3':return None
+    review=workflow.latest_review(manifest,run['artifact_id'])
+    if review and review['decision']!='approved':return None
+    score_id=manifest['current'].get('A06')
+    if score_id:
+        if score_id!=score.get('run_id'):return None
+        score_run=workflow.run(manifest,score_id);review=workflow.latest_review(manifest,score_run['artifact_id'])
+        if score_run['config']['version']!='A06.system_scoring.3' or (review and review['decision']!='approved'):
+            return None
+    result=workflow.result(manifest,prep)
+    return prep if result and (retry_objects(result) or retry_tool_objects(workflow.location(manifest['study_id']),run,result)) else None
+
+
 def info(workflow, sid, *, stage=None):
     """读取轻量进度与登记，文件下载在专用入口核验归档。"""
     manifest = workflow.load(sid)
@@ -151,14 +198,17 @@ def info(workflow, sid, *, stage=None):
     stale = bool(state in FINAL and (value.get('finished_input') != token or intent.get('plan_file') != selected_plan))
     pending = (intent.get('expected_input_hash') if state == 'running' and not manifest.get('trashed')
                and token == intent.get('input_at_start', intent.get('expected_input_hash')) else None)
+    retry_prep = None if stale else _retry_preparation(workflow, manifest, value)
     startable = bool(supported and not manifest.get('trashed') and manifest.get('analysis_plan_records')
-                     and (not refs or stale or state in ('paused', 'failed')))
+                     and (not refs or stale or retry_prep or state in ('paused', 'failed')))
     downloads = []
     if not stale and value.get('report'):
+        report_run=value['report'].get('run_id',value['run_id'])
         for index, ref in enumerate(value['report']['files']):
             name = ref['path'].rsplit('/', 1)[-1]
-            downloads.append({'label_zh': name.removesuffix('.docx'), 'name': name,
-                              'url': f"/api/v1/studies/{sid}/analysis-plan/automatic-pipeline/reports/{value['run_id']}/files/{index}"})
+            label=name.removesuffix('.docx')+('（补算前）' if report_run!=value['run_id'] else '')
+            downloads.append({'label_zh': label, 'name': name,
+                              'url': f"/api/v1/studies/{sid}/analysis-plan/automatic-pipeline/reports/{report_run}/files/{index}"})
     stages = [_row(key, 'pending', '等待后台执行') for key in (*GRAPH, 'A07')]
     if not stale:
         stages = [value.get('stages', {}).get(row['stage'], row) for row in stages]
@@ -188,7 +238,7 @@ def info(workflow, sid, *, stage=None):
     return {'supported': supported, 'study_label_zh': _label(intake), 'state': 'idle' if stale else state,
             'can_start': startable, 'expected_input_hash': token if startable else None,
             'message_zh': message, 'stages': stages, 'downloads': downloads, 'blockers': blockers,
-            'run_id': value.get('run_id'), 'pending_input_hash': pending}
+            'run_id': value.get('run_id'), 'pending_input_hash': pending, 'retry_preparation': retry_prep}
 
 
 def _result_preview(workflow, manifest, row):
@@ -246,10 +296,23 @@ def _score_preview(workflow, manifest, value, row):
     compounds = {item['compound_id']: item.get('name_zh') or item.get('name') or item['compound_id']
                  for item in scope['compounds']}
     receptors = {item['target_id']: item.get('symbol') or item['target_id'] for item in scope['receptors']}
+    pocket_notes={};ready_compounds=set()
+    qualification=prep_run['inputs'].get('qualification_fact')
+    if qualification and any(pair['state']=='NA' for pair in pairs[:20]):
+        facts=read_json(verified_file(home,qualification))
+        ready_compounds={item['compound_id'] for item in facts['compounds'] if item['state']=='ready'}
+        for receptor in facts['receptors']:
+            attempts=receptor.get('attempts',[])
+            if receptor['state']=='NA' and attempts and all(
+                    item['evidence'].get('error_zh')=='P2Rank没有输出任何预测口袋' for item in attempts):
+                structures='、'.join(item['candidate']['spec']['pdb_id'] for item in attempts)
+                pocket_notes[receptor['target_id']]='P2Rank 未检出口袋（'+structures+'）'
     first = [{'compound': compounds.get(pair['compound_id'], pair['compound_id']),
               'receptor': receptors.get(pair['target_id'], pair['target_id']),
               'score': pair.get('score'), 'state_zh': pair.get('state_zh') or pair['state'],
-              'reason_zh': pair.get('reason_zh') or ''} for pair in pairs[:20]]
+              'reason_zh': (pocket_notes.get(pair['target_id']) if pair['compound_id'] in ready_compounds else None)
+                           or pair.get('reason_zh') or ''}
+             for pair in pairs[:20]]
     return dict(row, module_id=module, run_id=rid, preview={'total': len(pairs), 'rows': first})
 
 
@@ -272,7 +335,10 @@ def start(workflow, sid, expected_input_hash):
                   'expected_input_hash': expected_input_hash, 'plan_id': plan['plan_id'],
                   'input_at_start': _input(manifest), 'external_sources': external_sources(manifest),
                   'plan_file': manifest['analysis_plan_records'][-1], 'a00': plan['expected_a00'],
-                  'human_review_written': False, 'created_at': now()}
+                  'official_request_retries': True, 'human_review_written': False, 'created_at': now()}
+        if status.get('retry_preparation'):
+            intent['retry_a06']={'previous_run':status['run_id'],'preparation_run':status['retry_preparation'],
+                                 'scoring_run':manifest['current'].get('A06')}
         path = _folder(workflow, sid, run_id) / 'request.json'
         write_json(path, intent)
         manifest.setdefault(INDEX, []).append(file_record(workflow.location(sid), path, 'automatic_pipeline_request'))
@@ -312,6 +378,24 @@ def report_file(workflow, sid, run_id, index):
     return verified_file(workflow.location(sid), file), file
 
 
+def _export_a06(workflow, sid, row):
+    """仅导出当前真实评分，复用已有同批热图及矩阵校验。"""
+    from . import system_exports_sources as exports
+
+    manifest=workflow.load(sid);binding=exports.context(workflow,manifest)
+    require(binding['module_id']=='A06' and binding['run_id']==row['run_id'],'对接图与后台评分不属于同一运行')
+    request={'request_id':'sysexportreq_'+fingerprint(binding)[:32], 'expected_module':'A06',
+             'expected_run_id':binding['run_id'],'expected_input_hash':fingerprint(binding),
+             'author':'后台自动执行','note':'从同批真实评分生成热图及矩阵','confirmed':True}
+    record=exports.execute(workflow,sid,request)
+    labels={'heatmap_png':'下载对接热图（PNG）','full_heatmap_png':'下载完整热图（PNG）','xlsx':'下载对接矩阵（Excel）'}
+    links=[]
+    for kind,label in labels.items():
+        index=record['files'].index(record['formats'][kind])
+        links.append({'label_zh':label,'url':f"/api/v1/studies/{sid}/analysis-plan/system-exports/{record['export_id']}/files/{index}"})
+    return links
+
+
 def execute(workflow, sid, run_id, *, tools=None, progress=None):
     """按保存的授权调度科学模块并归档真实可用报告。"""
     from threading import Lock
@@ -346,8 +430,36 @@ def execute(workflow, sid, run_id, *, tools=None, progress=None):
             progress(stage)
 
     stages = Stages(workflow, intent, ref, tools=tools, progress=progress, begin=begin)
-    done = run_graph(GRAPH, stages.run, record)
+    retry=intent.get('retry_a06')
+    if retry:
+        _,previous_intent=_registered(workflow,manifest,retry['previous_run'])
+        prior=_state(workflow,previous_intent)['stages']
+        for stage in GRAPH:
+            if stage not in ('A06_PREP','A06_QUALIFY','A06'):
+                record(prior[stage])
+        run_graph({'A06_PREP':(), 'A06_QUALIFY':('A06_PREP',), 'A06':('A06_QUALIFY',)},stages.run,record)
+        done={stage:value['stages'][stage] for stage in GRAPH}
+    else:
+        done = run_graph(GRAPH, stages.run, record)
     state = 'complete' if all(row['state'] in (ACCEPTED | {'not_applicable'}) for row in done.values()) else 'partial'
+    dock=done['A06']
+    if intent.get('official_request_retries') and dock.get('counts',{}).get('scored_pairs',0)>0:
+        try:
+            if progress:progress('正在生成对接热图')
+            dock=dict(dock,downloads=_export_a06(workflow,sid,dock))
+        except Exception as error:
+            dock=dict(dock,evidence=[*dock.get('evidence',[]),
+                {'label_zh':'热图生成失败','text':str(error) or type(error).__name__}])
+        done['A06']=dock;record(dock)
+    if retry:
+        earlier=_state(workflow,previous_intent)
+        if earlier.get('report'):value['report']=earlier['report']
+        reason='保留补算前的报告。补算结果见 A06。' if earlier.get('report') else '补算结果见 A06。'
+        record(_row('A07','reused' if earlier.get('report') else 'unchanged',reason))
+        message='A06 补算完成。' if dock['state'] in ACCEPTED else 'A06 已补算，未评分的组合和原因见本阶段。'
+        value.update(state=state,message_zh=message,finished_input=_input(workflow.load(sid)))
+        write_json(path,value,replace=True)
+        return value
     try:
         manifest = workflow.load(sid)
         report_inputs = _input(manifest)

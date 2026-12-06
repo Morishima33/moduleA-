@@ -27,7 +27,9 @@ def execute_protocol(workflow,sid,body,tools,progress,*,science,qualification_ve
         m=workflow.load(sid);home=workflow.location(sid);current=m['current'].get('A06');run=None
         if current:
             candidate=workflow.run(m,current)
-            if candidate['config'].get('version')==version:
+            if (candidate['config'].get('version')==version
+                    and not (hasattr(science,'retained_binding') and current==body['expected_scoring_run_id']
+                             and candidate['parent_runs']!={'A06_PREP':body['expected_preparation_run_id']})):
                 request=read_json(verified_file(home,candidate['inputs']['scoring_request']))
                 require(request['request']==body and workflow.active(m,current),'系统评分已有不同请求或准备已失效')
                 if m['runs'][current]['result_file']:return workflow.result(m,current)
@@ -48,6 +50,11 @@ def execute_protocol(workflow,sid,body,tools,progress,*,science,qualification_ve
             request={'schema_version':version,'study_id':sid,'request':deepcopy(body),'request_hash':fingerprint(body),
                 'batch_file':batch_ref,'parent_validation_records':execution.parent_records(workflow,m,parents),
                 'human_review_written':False,'created_at':now()}
+            if current and hasattr(science,'retained_binding'):
+                retained=science.retained_binding(workflow,m,prep,current)
+                require(retained or workflow.run(m,current)['config'].get('version')!=version,
+                    '评分只能从本批已登记的临时来源补算接续')
+                if retained:request['retained_scoring']=retained
             path=home/'decisions/analysis_plans/system_batches'/batch['batch_id']/'scoring_requests'/(new_id('scorerequest')+'.json')
             write_json(path,request);request_ref=file_record(home,path,'system_scoring_request')
             inputs={'study_id':sid,'bound_a00':batch['request']['expected_a00'],'analysis_plan_id':plan['plan_id'],
@@ -61,6 +68,9 @@ def execute_protocol(workflow,sid,body,tools,progress,*,science,qualification_ve
         summary,tables,sources=science.compute(workflow,sid,run,tools,progress)
         with write_lock(workflow.root):
             m=workflow.load(sid);require(workflow.active(m,run['run_id']),'评分发布前准备或人工决定已改变')
+            if hasattr(science,'check_retained_active'):
+                home=workflow.location(sid)
+                science.check_retained_active(workflow,m,read_json(verified_file(home,run['inputs']['scoring_request'])))
             checker=execution.validation.canonical_validator(workflow.root,'A06')
             outcome='success' if summary['scored_pairs'] else 'failed';checker(run,summary,tables,[],outcome)
             result=workflow._finish(m,run['run_id'],summary,tables,[],outcome,sources=sources)

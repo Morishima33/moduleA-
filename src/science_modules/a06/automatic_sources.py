@@ -16,16 +16,20 @@ class Fetcher:
     def __init__(self, root, folder):
         self.root, self.folder, self.records = root, folder, []
 
+    def read_response(self, request):
+        """保留历史获取行为；自动准备可使用显式重试适配。"""
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.status, response.read(20_000_001)
+
     def get(self, url, suffix="json"):
         key = new_id("source")
         path = self.folder / (key + "." + suffix)
         fact = {"url": url, "created_at": now(), "state": "failed"}
         try:
             request = urllib.request.Request(url, headers={"Accept": "application/json" if suffix == "json" else "*/*", "User-Agent": "ModuleA/1.0"})
-            with urllib.request.urlopen(request, timeout=60) as response:
-                raw = response.read(20_000_001)
-                require(len(raw) <= 20_000_000, "官方来源文件超过20MB，本次保留待处理")
-                fact.update(status=response.status, state="success")
+            status, raw = self.read_response(request)
+            require(len(raw) <= 20_000_000, "官方来源文件超过20MB，本次保留待处理")
+            fact.update(status=status, state="success")
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(raw)
             record = file_record(self.root, path, "automatic_source")
