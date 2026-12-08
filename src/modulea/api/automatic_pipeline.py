@@ -43,13 +43,14 @@ def start(app, req, sid):
     from ..core import automatic_pipeline as core
 
     body = req.json()
-    if (not isinstance(body, dict) or set(body) != {'expected_input_hash'}
+    if (not isinstance(body, dict) or not {'expected_input_hash'} <= set(body) <= {'expected_input_hash','structure_priorities'}
             or not re.fullmatch('[0-9a-f]{64}', str(body['expected_input_hash']))):
         raise ApiError(422, 'VALIDATION_FAILED', '启动请求须提供当前研究输入指纹。')
     if app.tasks.active_for(sid):
         raise ApiError(409, 'GATE_BLOCKED', '本研究已有后台任务。')
     try:
-        intent = core.start(app.kernel.workflow(), sid, body['expected_input_hash'])
+        options={'structure_priorities':body['structure_priorities']} if 'structure_priorities' in body else {}
+        intent = core.start(app.kernel.workflow(), sid, body['expected_input_hash'], **options)
     except ContractError as error:
         raise from_contract(str(error)) from error
     label = '补算 A06' if intent.get('retry_a06') else '自动分析'

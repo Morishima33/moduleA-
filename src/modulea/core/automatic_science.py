@@ -223,6 +223,35 @@ class Stages:
         result = workflow.score_analysis_plan_system_preparation(self.sid, request, tools=self.tools, progress=self.progress)
         return self._result(workflow, 'A06', result['run_id'])
 
+    def _preparation_binding(self, workflow, manifest, run):
+        from .system_preparation_checkpoints_v2 import read_session
+        if run['config']['version']=='A06.system_qualification.3':
+            run=read_json(verified_file(self.home,run['inputs']['source_preparation_run']))
+        return read_session(workflow,manifest,run['inputs']['preparation_session'])['binding']
+
+    def _backup_after_qualification(self,workflow,manifest,run,batch):
+        """原资格仍缺受体时，在当前后台任务内补查一次，再决定哪些组合可评分。"""
+        policy=self.intent.get('a06_backup')
+        if not (self.tools and policy and policy['include_missing']) or self.intent.get('retry_a06'):
+            return None
+        if run['config']['version']!='A06.system_qualification.3':
+            return None
+        qualified=workflow.result(manifest,run['run_id'])
+        if not any(row['state']=='NA' for row in qualified['tables']['receptor_preparation']):
+            return None
+        if self._preparation_binding(workflow,manifest,run).get('backup_search'):
+            return None
+        self.progress('原质控后仍有受体缺项，自动补查官方备选')
+        _prime_rcsb_trust(self.progress)
+        _configure_p2rank_java(self.progress)
+        request={'batch_id':batch['batch_id'],'stage':'A06_PREP','expected_current_run_id':run['run_id'],
+                 'retry_from':run['run_id'],'official_request_retries':True,'backup_search':policy}
+        if self.intent.get('receptor_path_adapter'):
+            request['receptor_path_adapter']=True
+        preparation=workflow.execute_analysis_plan_system_stage(self.sid,request,tools=self.tools,progress=self.progress)
+        return workflow.qualify_analysis_plan_system_preparation(self.sid,{
+            'batch_id':batch['batch_id'],'expected_preparation_run_id':preparation['run_id']})['run_id']
+
     def run(self, stage):
         self.begin(stage)
         workflow = self._workflow()
@@ -232,12 +261,12 @@ class Stages:
         with workflow.handoff_read_cache():
             manifest = self._guard(workflow)
             if retry and stage=='A06_PREP' and manifest['current'].get(stage)!=retry['preparation_run']:
-                from .system_preparation_checkpoints_v2 import read_session
-                current=workflow.run(manifest,manifest['current'][stage]);home=self.home
-                source=(read_json(verified_file(home,current['inputs']['source_preparation_run']))
-                        if current['config']['version']=='A06.system_qualification.3' else current)
-                session=read_session(workflow,manifest,source['inputs']['preparation_session'])
-                require(session['binding'].get('retry_from')==retry['preparation_run'],'已有其他结构准备，停止补算')
+                current=workflow.run(manifest,manifest['current'][stage])
+                binding=self._preparation_binding(workflow,manifest,current)
+                require(binding.get('retry_from')==retry['preparation_run'] and
+                        binding.get('backup_search')==self.intent.get('a06_backup') and
+                        binding.get('receptor_path_adapter')==self.intent.get('receptor_path_adapter'),
+                        '已有其他结构准备，停止补算')
                 return self._result(workflow,stage,current['run_id'],reused=True)
             if stage in ('A00', 'A01', 'A02', 'A03', 'A03_SELECT', 'A04', 'A05', 'A06_PREP') and not retry:
                 reused = self._reuse(workflow, manifest, stage)
@@ -262,11 +291,16 @@ class Stages:
         if stage == 'A06_QUALIFY':
             prep = manifest['current']['A06_PREP']
             current = workflow.run(manifest, prep)
-            if current['config']['version'].startswith('A06.system_qualification.'):
+            reused=current['config']['version'].startswith('A06.system_qualification.')
+            if reused:
                 require(current.get('batch_file') == batch['file'], '准备资格属于其他批次')
-                return self._result(workflow, stage, prep, reused=True)
-            result = workflow.qualify_analysis_plan_system_preparation(
-                self.sid, {'batch_id': batch['batch_id'], 'expected_preparation_run_id': prep})
+            else:
+                result = workflow.qualify_analysis_plan_system_preparation(
+                    self.sid, {'batch_id': batch['batch_id'], 'expected_preparation_run_id': prep})
+                manifest=self._guard(workflow)
+                current=workflow.run(manifest,result['run_id'])
+            backup=self._backup_after_qualification(workflow,manifest,current,batch)
+            return self._result(workflow,stage,backup or current['run_id'],reused=reused and not backup)
         elif stage == 'A06':
             return self._score(workflow, manifest, batch)
         else:
@@ -276,6 +310,10 @@ class Stages:
                 if self.intent.get('official_request_retries'):
                     _configure_p2rank_java(self.progress)
                     request['official_request_retries']=True
+                    if self.intent.get('receptor_path_adapter'):
+                        request['receptor_path_adapter']=True
+                    if retry and self.intent.get('a06_backup'):
+                        request['backup_search']=self.intent['a06_backup']
                 if retry:
                     request['retry_from']=retry['preparation_run']
             result = workflow.execute_analysis_plan_system_stage(

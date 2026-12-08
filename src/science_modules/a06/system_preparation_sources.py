@@ -18,6 +18,29 @@ CODE_NAMES=('science_modules/a06/system_preparation.py','science_modules/a06/sys
  'science_modules/a06/compound_sources_v2.py','science_modules/a06/compound_recovery.py',
  'science_modules/a06/source_preparation.py','science_modules/a06/source_context.py',
  'science_modules/a06/source_replay.py')
+BACKUP_CODE_NAMES=tuple('science_modules/a06/'+name+'.py' for name in (
+    'official_structure_backups','reference_candidates','reference_prepare','coverage_geometry'))
+
+
+def implementation_names(binding):
+    names=CODE_NAMES
+    if binding.get('official_request_retries'):
+        names+=('science_modules/a06/official_structure_requests.py',)
+    if binding.get('backup_search'):
+        names+=BACKUP_CODE_NAMES
+    if binding.get('receptor_path_adapter'):
+        names+=('science_modules/a06/receptor_cli_paths.py','tool_process_paths.py')
+    return names
+
+
+def receptor_attempt(binding):
+    """只替换工具路径入口，保留原准备、质控、参数和日志证据。"""
+    if not binding.get('receptor_path_adapter'):
+        return legacy.attempt
+    from .receptor_cli_paths import prepare
+    frozen=legacy.attempt
+    return FunctionType(frozen.__code__,dict(frozen.__globals__,_prepare_receptor_cli=prepare),
+                        frozen.__name__,frozen.__defaults__,frozen.__closure__)
 
 
 def configuration(plan):
@@ -50,18 +73,22 @@ def evidence(home,folder):
     return [file_record(home,p,'preparation_object_evidence') for p in folder.rglob('*') if p.is_file()]
 
 
-def session(w,m,batch,batch_ref,input_ref,packet,config,executable,*,retry_requests=False,retry_from=None):
+def session(w,m,batch,batch_ref,input_ref,packet,config,executable,*,retry_requests=False,retry_from=None,backup=None,
+            receptor_path_adapter=False):
     """固定同批参数、实际工具与全部科学实现，兼容性变化不另起会话掩盖。"""
     from modulea.core import system_preparation_checkpoints_v2 as checkpoints
     home=w.location(m['study_id']);src=Path(__file__).resolve().parents[2]
-    names=CODE_NAMES+('science_modules/a06/official_structure_requests.py',) if retry_requests else CODE_NAMES
-    implementation={name:(src/name).read_bytes() for name in names}
-    binding={'input_hash':fingerprint(packet),'configuration':config,'vina_sha256':hashlib.sha256(executable.read_bytes()).hexdigest(),
-        'implementation_sha256':{name:hashlib.sha256(raw).hexdigest() for name,raw in implementation.items()}}
+    binding={'input_hash':fingerprint(packet),'configuration':config,'vina_sha256':hashlib.sha256(executable.read_bytes()).hexdigest()}
     if retry_from:
         binding['retry_from']=retry_from
     if retry_requests:
         binding['official_request_retries']=True
+    if backup:
+        binding['backup_search']=backup
+    if receptor_path_adapter:
+        binding['receptor_path_adapter']=True
+    implementation={name:(src/name).read_bytes() for name in implementation_names(binding)}
+    binding['implementation_sha256']={name:hashlib.sha256(raw).hexdigest() for name,raw in implementation.items()}
     previous=checkpoints.find_session(w,m,batch_ref,input_ref,binding)
     if previous:return previous
     folder=home/'decisions/analysis_plans/system_batches'/batch['batch_id']/'acquisition/A06_PREP'/new_id('prepsession')
@@ -73,7 +100,7 @@ def session(w,m,batch,batch_ref,input_ref,packet,config,executable,*,retry_reque
     return checkpoints.register(w,m['study_id'],batch_ref,input_ref,binding,folder,file_record(home,binary,'vina_binary'),snapshots)
 
 
-def connect_object(w,sid,session_ref,value,packet,kind,index,progress):
+def connect_object(w,sid,session_ref,value,packet,kind,index,progress,*,old_source=None):
     """成功来源逐件复验复用，未连接来源仅在明确续做时重试，固定对象不替换。"""
     from modulea.core import system_preparation_checkpoints_v2 as cp
     m=w.load(sid);cp.active(w,m,value);previous=cp.latest(w,m,session_ref,'source',kind,index)
@@ -85,6 +112,13 @@ def connect_object(w,sid,session_ref,value,packet,kind,index,progress):
     subset=dict(packet,source_identities=identities,compounds=[packet['compounds'][index]] if kind=='compound' else [],
         receptors=[packet['receptors'][index]] if kind=='receptor' else [])
     options={'retry_requests':True} if value['binding'].get('official_request_retries') else {}
+    backup=value['binding'].get('backup_search')
+    if kind=='receptor' and backup and backup['include_missing']:
+        row=subset['receptors'][0]
+        preferences=backup['priorities'].get(row['target_id'],{})
+        attempted={(c['spec']['pdb_id'],c['spec']['chains'][0]) for c in (old_source or {}).get('candidates',[])}
+        options.update(backup_options=preferences,backup_only=bool(attempted or preferences) and old_source is not None,
+                       backup_skip=attempted)
     connection=legacy.connect(home,subset,folder,progress,**options);connection['id']=value['session_id']
     require(len(connection[key])==1 and not connection['receptors' if kind=='compound' else 'compounds'],'单对象来源改变了固定范围')
     if kind=='compound':
@@ -111,7 +145,7 @@ def prepare_object(w,sid,session_ref,value,kind,index,source_ref,connection,tool
             require(actual==trace['assessment'],'受体已存质控结论与实际证据不同')
         else:
             destination=home/value['folder']/'objects/receptor'/str(index)/'candidate_attempts'/new_id('attempt')
-            result=legacy.attempt(root,source,row,spec,round_no,destination,runtime,notify,**kwargs)
+            result=receptor_attempt(value['binding'])(root,source,row,spec,round_no,destination,runtime,notify,**kwargs)
             trace={'candidate':deepcopy(row['candidates'][candidate_index]),'evidence':result,
                 'assessment':legacy.assess_plan_attempt(spec,result,row,round_no,value['configuration'])}
             ref,saved=cp.append(w,sid,session_ref,'attempt','receptor',index,trace,evidence(home,destination),[source_ref],candidate_index)
@@ -132,12 +166,17 @@ def prepare_object(w,sid,session_ref,value,kind,index,source_ref,connection,tool
     return cp.append(w,sid,session_ref,'preparation',kind,index,rows[0],evidence(home,folder),[source_ref,*attempt_refs])
 
 
-def _baseline(w,m,batch_ref,input_ref,retry_from,config,binary):
+def _baseline(w,m,batch_ref,input_ref,retry_from,config,binary,backup=None):
     """同批只接当前资格中可自动重试的原对象，其余完整检查点原样留下。"""
     from modulea.core import system_preparation_checkpoints_v2 as cp
     from modulea.core.automatic_pipeline import retry_objects,retry_tool_objects
     home=w.location(m['study_id']);qualified=w.run(m,retry_from);result=w.result(m,retry_from)
-    wanted=retry_objects(result);tool_only=retry_tool_objects(home,qualified,result)-wanted
+    wanted=retry_objects(result)
+    if backup and backup['include_missing']:
+        specified=backup['priorities']
+        wanted.update(('receptor',row['target_id']) for row in result['tables']['receptor_preparation']
+                      if row['state']=='NA' and (not specified or row['target_id'] in specified))
+    tool_only=retry_tool_objects(home,qualified,result)-wanted
     require(m['current'].get('A06_PREP')==retry_from and qualified['config']['version']=='A06.system_qualification.3'
         and qualified['batch_file']==batch_ref and qualified['inputs']['system_input_ref']==input_ref
         and w.active(m,retry_from) and (wanted or tool_only),'本批没有可补的原准备对象，或原资格已经改变')
@@ -176,16 +215,17 @@ def _reuse_object(w,sid,session_ref,value,kind,index,records,*,source_only=False
     return source,prepared
 
 
-def compute(w,m,batch,record,batch_ref,tools,progress,*,retry_requests=False,retry_from=None):
+def compute(w,m,batch,record,batch_ref,tools,progress,*,retry_requests=False,retry_from=None,backup=None,
+            receptor_path_adapter=False):
     """逐对象即时归档，不等整包；全包发布核查失败时仅复验已登记完整事实。"""
     from modulea.core import system_decisions,system_preparation_checkpoints_v2 as cp
     sid=m['study_id'];home=w.location(sid);input_ref,fixed=system_decisions.current(w,m,batch['batch_id'],'A06_INPUT')
     require(fixed,'请先生成本批系统固定准备范围');packet,plan=original.read_input(w,m,input_ref,batch_ref)
     require(packet['pair_count']>0,'本批固定准备范围为空，不启动结构工具')
     tools=Path(tools);binary=legacy._version(tools);config=configuration(plan)
-    wanted,tool_only,kept=_baseline(w,m,batch_ref,input_ref,retry_from,config,binary) if retry_from else (set(),set(),{})
+    wanted,tool_only,kept=_baseline(w,m,batch_ref,input_ref,retry_from,config,binary,backup) if retry_from else (set(),set(),{})
     session_ref,value=session(w,m,batch,batch_ref,input_ref,packet,config,binary,
-        retry_requests=retry_requests,retry_from=retry_from)
+        retry_requests=retry_requests,retry_from=retry_from,backup=backup,receptor_path_adapter=receptor_path_adapter)
     for ref in w.load(sid).get(cp.PACKETS,[]):
         saved=cp.read_packet(w,w.load(sid),ref)
         if saved['session_ref']==session_ref:return output(w,m,batch,record,batch_ref,input_ref,packet,config,session_ref,ref,saved['fact'])
@@ -201,7 +241,9 @@ def compute(w,m,batch,record,batch_ref,tools,progress,*,retry_requests=False,ret
                 (source_ref,source),(prepared_ref,result)=_reuse_object(w,sid,session_ref,value,kind,index,kept[(kind,index)])
                 progress('已复用原准备对象：'+identifier)
             else:
-                source_ref,source=connect_object(w,sid,session_ref,value,packet,kind,index,progress)
+                old_source=next((item['payload']['receptors'][0] for _,item in kept.get((kind,index),[])
+                                 if item['stage']=='source'),None) if kind=='receptor' else None
+                source_ref,source=connect_object(w,sid,session_ref,value,packet,kind,index,progress,old_source=old_source)
                 prepared_ref,result=prepare_object(w,sid,session_ref,value,kind,index,source_ref,source['payload'],tools,progress)
             key='compounds' if kind=='compound' else 'receptors';connections[key].extend(source['payload'][key]);connections['files'].extend(source['payload']['files'])
             prepared.append(result['payload']);object_records.extend([source_ref,*result['dependencies'][1:],prepared_ref])
@@ -246,8 +288,7 @@ def validator(root,previous):
         require(inputs['analysis_plan_file']==packet['plan_ref'] and inputs['analysis_parameter_hash']==plan['parameter_hash']
             and all(run['parent_runs'][key]==packet['runs'][key] for key in ('A03','A03_SELECT','A04'))
             and run['parent_validation_records']==session['parent_validation_records']
-            and set(session['binding']['implementation_sha256'])==(set(CODE_NAMES)|(
-                {'science_modules/a06/official_structure_requests.py'} if session['binding'].get('official_request_retries') else set())),
+            and set(session['binding']['implementation_sha256'])==set(implementation_names(session['binding'])),
             '逐对象准备实际父依赖、方案或实现快照不同')
         fact=read_json(verified_file(home,inputs['preparation_fact']))
         require(fact['schema_version']==VERSION and fact['study_id']==run['study_id'] and fact['human_review_written'] is False
@@ -277,6 +318,10 @@ def validator(root,previous):
             require(connected['original_sources']==prepared['original_sources']==originals[connected['compound_id']],
                 '准备来源关系数与本批A01原始来源不同')
         validate_sources(home,packet,fact['connection'],originals)
+        if session['binding'].get('backup_search'):
+            from .official_structure_backups import validate as validate_backups
+            for row in fact['connection']['receptors']:
+                validate_backups(home,row)
         original.validate_evidence(home,packet,fact,expected_config)
         expected,rows=reports(packet,fact['compounds'],fact['receptors']);rows['preparation_packet']=[inputs['preparation_fact']]
         require(tables['preparation_packet']==[inputs['preparation_fact']] and fingerprint((summary,tables))==fingerprint((expected,rows)),

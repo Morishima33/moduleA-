@@ -19,7 +19,7 @@ class RetryingFetcher(Fetcher):
             raise
 
 
-def connect(root, packet, folder, progress, *, retry_requests=False):
+def connect(root, packet, folder, progress, *, retry_requests=False, backup_options=None, backup_only=False, backup_skip=()):
     """逐项请求精确官方身份；保留固定对象、实际失败阶段与全部来源。"""
     fetch = (RetryingFetcher if retry_requests else Fetcher)(root, folder)
     compounds, receptors = [], []
@@ -35,13 +35,24 @@ def connect(root, packet, folder, progress, *, retry_requests=False):
     for row in packet['receptors']:
         if retry_requests:fetch.exhausted.clear()
         progress('连接受体来源：' + row['symbol'])
+        connected = None
+        error = None
         try:
-            receptors.append(original.receptor_sources(row, fetch, progress))
-        except (ValueError, KeyError, TypeError, OSError) as error:
+            if not backup_only:
+                connected = original.receptor_sources(row, fetch, progress)
+        except (ValueError, KeyError, TypeError, OSError) as failure:
+            error = failure
+        if backup_options is not None:
+            from .official_structure_backups import connect as connect_backups
+            connected = connect_backups(row,fetch,progress,backup_options,previous=connected,skip=backup_skip)
+        if connected is None or connected['state']=='NA':
             if retry_requests and fetch.exhausted:
-                error=SourceFailure('receptor_source','request_failed',
+                failure=SourceFailure('receptor_source','request_failed',
                     '官方结构请求重试后仍失败，保留候选的原核查记录。'+str(fetch.exhausted[-1]),True)
-            receptors.append(dict(row, state='NA', candidates=[], **diagnosis(error, 'receptor_source')))
+                connected=dict(connected or row, state='NA', candidates=[], **diagnosis(failure, 'receptor_source'))
+            elif connected is None:
+                connected=dict(row,state='NA',candidates=[],**diagnosis(error,'receptor_source'))
+        receptors.append(connected)
     return {'id': folder.parent.parent.name, 'compounds': compounds, 'receptors': receptors, 'files': fetch.records}
 
 

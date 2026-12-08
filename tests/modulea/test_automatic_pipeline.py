@@ -11,6 +11,105 @@ from modulea.core import automatic_pipeline as automatic
 
 
 class AutomationTests(unittest.TestCase):
+    def test_official_backup_preferences_are_ordered_ids_only(self):
+        from contracts import ContractError
+        from science_modules.a06.official_structure_backups import checked_preferences
+
+        approved = {'HGNC:11998': {'preferred': ['2OCJ_1', '9FZB_1']},
+                    'HGNC:11283': {'kinase_reference': True, 'exclude': ['7NG7', '1Y57']}}
+        self.assertEqual(checked_preferences(approved), approved)
+        self.assertEqual(checked_preferences({'HGNC:1':{'preferred':['2OCJ_1:B']}}),
+                         {'HGNC:1':{'preferred':['2OCJ_1:B']}})
+        for bad in ({'HGNC:1': {'preferred': ['https://example.org']}},
+                    {'HGNC:1': {'preferred': ['2OCJ_1', '2OCJ_1']}},
+                    {'HGNC:1': {'preferred': ['2OCJ_1'], 'rmsd': 3}},
+                    {'HGNC:1': {'kinase_reference': 'true'}}):
+            with self.assertRaises(ContractError):
+                checked_preferences(bad)
+
+    def test_new_run_only_searches_backups_after_a_receptor_fails_qualification(self):
+        from modulea.core.automatic_science import Stages
+        from science_modules.a06.official_structure_backups import VERSION
+
+        stages=Stages.__new__(Stages)
+        policy={'version':VERSION,'include_missing':True,'priorities':{}}
+        stages.intent={'a06_backup':policy}
+        stages.sid='study'
+        stages.tools='tools'
+        stages.progress=Mock()
+        stages._preparation_binding=Mock(return_value={})
+        workflow=Mock()
+        workflow.result.return_value={'tables':{'receptor_preparation':[
+            {'target_id':'HGNC:1','state':'ready'},{'target_id':'HGNC:2','state':'NA'}]}}
+        workflow.execute_analysis_plan_system_stage.return_value={'run_id':'new-prep'}
+        workflow.qualify_analysis_plan_system_preparation.return_value={'run_id':'new-qualification'}
+        manifest={'current':{'A06_PREP':'original-qualification'}}
+        current={'config':{'version':'A06.system_qualification.3'},'run_id':'original-qualification'}
+        with (patch('modulea.core.automatic_science._prime_rcsb_trust'),
+              patch('modulea.core.automatic_science._configure_p2rank_java')):
+            self.assertEqual(stages._backup_after_qualification(workflow,manifest,current,{'batch_id':'batch'}),
+                             'new-qualification')
+        request=workflow.execute_analysis_plan_system_stage.call_args.args[1]
+        self.assertEqual(request['retry_from'],'original-qualification')
+        self.assertEqual(request['backup_search'],policy)
+        stages._preparation_binding.return_value={'backup_search':policy}
+        workflow.execute_analysis_plan_system_stage.reset_mock()
+        self.assertIsNone(stages._backup_after_qualification(workflow,manifest,current,{'batch_id':'batch'}))
+        stages._preparation_binding.return_value={}
+        workflow.result.return_value={'tables':{'receptor_preparation':[{'target_id':'HGNC:1','state':'ready'}]}}
+        self.assertIsNone(stages._backup_after_qualification(workflow,manifest,current,{'batch_id':'batch'}))
+        workflow.execute_analysis_plan_system_stage.assert_not_called()
+
+    def test_explicit_official_candidates_keep_order_and_failure_evidence(self):
+        from science_modules.a06 import official_structure_backups as backups
+
+        row={'target_id':'HGNC:1','symbol':'Example'}
+        fetch=Mock()
+        fetch.get.side_effect=[
+            ({'response':{'docs':[{'hgnc_id':'HGNC:1','status':'Approved','uniprot_ids':['P01234']}]}},{}),
+            ({'primaryAccession':'P01234','organism':{'taxonId':9606},'sequence':{'value':'X'*180}},{}),
+        ]
+        candidate={'spec':{'pdb_id':'9FZB','chains':['A']}}
+        with (patch.object(backups,'_structure',side_effect=[ValueError('结构证据不完整'),(candidate,'mmCIF')]) as inspect,
+              patch.object(backups,'_hits') as search):
+            result=backups.connect(row,fetch,Mock(),{'preferred':['2OCJ_1','9FZB_1']})
+        self.assertEqual([entry.args[1] for entry in inspect.call_args_list],['2OCJ_1','9FZB_1'])
+        search.assert_not_called()
+        self.assertEqual(result['candidates'],[candidate])
+        self.assertEqual(result['backup_search']['rejected'],[{'id':'2OCJ_1','reason_zh':'结构证据不完整'}])
+        # A chain's recorded failure does not forbid an independent author chain of the same entity.
+        fetch.get.side_effect=[
+            ({'response':{'docs':[{'hgnc_id':'HGNC:1','status':'Approved','uniprot_ids':['P01234']}]}},{}),
+            ({'primaryAccession':'P01234','organism':{'taxonId':9606},'sequence':{'value':'X'*180}},{}),
+        ]
+        alternate={'spec':{'pdb_id':'2OCJ','chains':['B']}}
+        with patch.object(backups,'_structure',return_value=(alternate,'mmCIF')) as inspect:
+            result=backups.connect(row,fetch,Mock(),{'preferred':['2OCJ_1:B']},skip={('2OCJ','A')})
+        inspect.assert_called_once_with(fetch,'2OCJ_1','P01234',150,'B',{'A'})
+        self.assertEqual(result['candidates'],[alternate])
+
+    def test_automatic_receptor_paths_use_the_existing_same_file_adapter_only_when_bound(self):
+        from science_modules.a06 import receptor_cli_paths, source_preparation, system_preparation_sources
+
+        original=system_preparation_sources.receptor_attempt({})
+        adapted=system_preparation_sources.receptor_attempt({'receptor_path_adapter':True})
+        self.assertIs(original,source_preparation.attempt)
+        self.assertIs(adapted.__globals__['_prepare_receptor_cli'],receptor_cli_paths.prepare)
+        self.assertIs(adapted.__code__,original.__code__)
+        self.assertIs(adapted.__globals__['environment_audit'],original.__globals__['environment_audit'])
+        self.assertIn('tool_process_paths.py',system_preparation_sources.implementation_names({'receptor_path_adapter':True}))
+
+    def test_directory_error_is_retried_only_if_the_original_pocket_and_environment_passed(self):
+        good={'error_zh':'[WinError 267] 目录名称无效。','pocket_complete':True,'environment_resolved':True,
+              'receptor_ready':False}
+        rows=[{'target_id':target,'attempts':[{'evidence':evidence}]} for target,evidence in
+              [('R1',good),('R2',dict(good,environment_resolved=False))]]
+        run={'inputs':{'source_preparation_fact':{'path':'fact'}}}
+        result={'tables':{'receptor_preparation':[{'target_id':row['target_id'],'state':'NA'} for row in rows]}}
+        with (patch.object(automatic,'verified_file',return_value='fact'),
+              patch.object(automatic,'read_json',return_value={'receptors':rows})):
+            self.assertEqual(automatic.retry_tool_objects('home',run,result),{('receptor','R1')})
+
     def test_structure_request_retries_temporary_failure_but_not_404(self):
         from science_modules.a06 import official_structure_requests as official
 

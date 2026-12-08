@@ -370,7 +370,8 @@ def _execute(workflow,sid,body,*,tools=None,progress=None):
     """内部逐阶段真实执行；全自动调度未开放，拒绝未接入阶段和客户端科学覆盖。"""
     fields={'batch_id','stage','expected_current_run_id'}
     require(isinstance(body,dict) and (set(body)==fields or (body.get('stage')=='A06_PREP'
-        and fields<=set(body)<=fields|{'official_request_retries','retry_from'})),'系统阶段请求字段错误')
+        and fields<=set(body)<=fields|{'official_request_retries','retry_from','backup_search','receptor_path_adapter'})),
+        '系统阶段请求字段错误')
     safe_id(body['batch_id'],'systembatch');require(body['stage'] in IMPLEMENTED,'系统执行尚未接通该阶段')
     require(body['stage']!='A06','系统评分须使用绑定实际资格准备的专用评分入口')
     if body['expected_current_run_id'] is not None:safe_id(body['expected_current_run_id'],'run')
@@ -384,6 +385,15 @@ def _execute(workflow,sid,body,*,tools=None,progress=None):
             and batch.get('preparation_protocol')=='A06.system_preparation.3','官方请求重试需要本批自动执行授权')
     if retry_from:
         safe_id(retry_from,'run');require(retry_from==body['expected_current_run_id'],'补算必须绑定原当前准备')
+    backup=body.get('backup_search')
+    if 'backup_search' in body:
+        from science_modules.a06.official_structure_backups import VERSION as BACKUP_VERSION,checked_preferences
+        require(isinstance(backup,dict) and set(backup)=={'version','include_missing','priorities'}
+            and backup['version']==BACKUP_VERSION and type(backup['include_missing']) is bool,'官方结构补查协议无效')
+        checked_preferences(backup['priorities'])
+    adapter=body.get('receptor_path_adapter')
+    if 'receptor_path_adapter' in body:
+        require(adapter is True,'受体工具路径适配请求无效')
     parent_modules=dependencies(module,batch.get('foundation_stage'))
     for event_ref in m.get(EVENTS,[]):
         event=read_json(verified_file(home,event_ref))
@@ -419,7 +429,7 @@ def _execute(workflow,sid,body,*,tools=None,progress=None):
         if batch.get('preparation_protocol')=='A06.system_preparation.3':
             from science_modules.a06.system_preparation_sources import compute
             computed=compute(workflow,m,batch,plan,ref,tools,progress or (lambda _:None),
-                retry_requests=retry_requests,retry_from=retry_from)
+                retry_requests=retry_requests,retry_from=retry_from,backup=backup,receptor_path_adapter=adapter)
         elif batch.get('preparation_protocol')=='A06.system_preparation.2':
             from science_modules.a06.system_preparation_incremental import compute
             computed=compute(workflow,m,batch,plan,ref,tools,progress or (lambda _:None))

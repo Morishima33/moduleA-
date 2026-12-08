@@ -154,6 +154,11 @@ def retry_tool_objects(home, run, result):
         if row['target_id'] not in candidates:continue
         for trace in row.get('attempts',[]):
             evidence=trace['evidence']
+            if (str(evidence.get('error_zh') or '').startswith('[WinError 267] ') and
+                evidence.get('pocket_complete') is True and evidence.get('environment_resolved') is True and
+                evidence.get('receptor_ready') is False):
+                retry.add(('receptor',row['target_id']))
+                break
             if evidence.get('error_zh')!='P2Rank第1次运行失败':continue
             for ref in evidence['files']:
                 if not ref['path'].endswith('/p2rank/repeat_1_execution.json'):continue
@@ -164,7 +169,7 @@ def retry_tool_objects(home, run, result):
     return retry
 
 
-def _retry_preparation(workflow, manifest, value):
+def _retry_preparation(workflow, manifest, value, *, allow_backups=False):
     """仅在同一方案的已归档 A06 缺少临时来源时开放补算。"""
     stages=value.get('stages',{});score=stages.get('A06',{});prep=stages.get('A06_QUALIFY',{}).get('run_id')
     if value.get('state')!='partial' or score.get('state')!='partial' or not prep or prep!=manifest['current'].get('A06_PREP'):
@@ -180,11 +185,16 @@ def _retry_preparation(workflow, manifest, value):
         if score_run['config']['version']!='A06.system_scoring.3' or (review and review['decision']!='approved'):
             return None
     result=workflow.result(manifest,prep)
-    return prep if result and (retry_objects(result) or retry_tool_objects(workflow.location(manifest['study_id']),run,result)) else None
+    if result and (retry_objects(result) or retry_tool_objects(workflow.location(manifest['study_id']),run,result)
+                   or (allow_backups and any(row['state']=='NA' for row in result['tables'].get('receptor_preparation',[])))):
+        return prep
+    return None
 
 
 def info(workflow, sid, *, stage=None):
     """读取轻量进度与登记，文件下载在专用入口核验归档。"""
+    from science_modules.a06.official_structure_backups import VERSION as BACKUP_VERSION
+
     manifest = workflow.load(sid)
     intake = _intake(workflow, manifest)
     supported = (manifest.get('workflow_profile') == 'A00.preupload.2'
@@ -198,7 +208,8 @@ def info(workflow, sid, *, stage=None):
     stale = bool(state in FINAL and (value.get('finished_input') != token or intent.get('plan_file') != selected_plan))
     pending = (intent.get('expected_input_hash') if state == 'running' and not manifest.get('trashed')
                and token == intent.get('input_at_start', intent.get('expected_input_hash')) else None)
-    retry_prep = None if stale else _retry_preparation(workflow, manifest, value)
+    already_searched=intent.get('a06_backup',{}).get('version')==BACKUP_VERSION
+    retry_prep = None if stale else _retry_preparation(workflow, manifest, value,allow_backups=not already_searched)
     startable = bool(supported and not manifest.get('trashed') and manifest.get('analysis_plan_records')
                      and (not refs or stale or retry_prep or state in ('paused', 'failed')))
     downloads = []
@@ -316,8 +327,11 @@ def _score_preview(workflow, manifest, value, row):
     return dict(row, module_id=module, run_id=rid, preview={'total': len(pairs), 'rows': first})
 
 
-def start(workflow, sid, expected_input_hash):
+def start(workflow, sid, expected_input_hash, *, structure_priorities=None):
     """保存一次授权；双击同一输入返回相同任务编号。"""
+    from science_modules.a06.official_structure_backups import VERSION as BACKUP_VERSION, checked_preferences
+
+    preferences=checked_preferences(structure_priorities if structure_priorities is not None else {})
     with wait_for_parallel_publication(), write_lock(workflow.root):
         manifest = workflow.load(sid)
         require(not manifest.get('trashed'), '回收站研究只读')
@@ -325,17 +339,28 @@ def start(workflow, sid, expected_input_hash):
         if refs:
             last = read_intent(workflow, manifest, refs[-1])
             if last['expected_input_hash'] == expected_input_hash and _state(workflow, last)['state'] not in ('paused', 'failed'):
+                require(last.get('a06_backup',{}).get('priorities',{})==preferences,'同一启动指纹的结构顺序已经登记')
                 return last
         status = info(workflow, sid)
         require(status['can_start'] and expected_input_hash == status['expected_input_hash'], '自动执行输入已改变，请刷新')
         plan = workflow._analysis_plan_records(manifest)[-1]
         require(plan['expected_a00'] == manifest['current'].get('A00'), '保存方案与当前登记不同')
         run_id = new_id('autorun')
+        prep=status.get('retry_preparation')
+        allow_backups=not prep or not refs or last.get('a06_backup',{}).get('version')!=BACKUP_VERSION
+        if preferences:
+            require(prep and allow_backups,'只能给尚未补查的原缺项登记优先结构')
+            source=workflow.result(manifest,prep)['tables']['receptor_preparation']
+            require(set(preferences)<={row['target_id'] for row in source if row['state']=='NA'},
+                    '只能为本批未通过的受体登记候选')
         intent = {'schema_version': VERSION, 'study_id': sid, 'run_id': run_id,
                   'expected_input_hash': expected_input_hash, 'plan_id': plan['plan_id'],
                   'input_at_start': _input(manifest), 'external_sources': external_sources(manifest),
                   'plan_file': manifest['analysis_plan_records'][-1], 'a00': plan['expected_a00'],
-                  'official_request_retries': True, 'human_review_written': False, 'created_at': now()}
+                  'official_request_retries': True,
+                  'receptor_path_adapter': True,
+                  'a06_backup':{'version':BACKUP_VERSION,'include_missing':allow_backups,'priorities':preferences},
+                  'human_review_written': False, 'created_at': now()}
         if status.get('retry_preparation'):
             intent['retry_a06']={'previous_run':status['run_id'],'preparation_run':status['retry_preparation'],
                                  'scoring_run':manifest['current'].get('A06')}
