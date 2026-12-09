@@ -122,6 +122,7 @@ class App:
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/automatic-pipeline", self.get_automatic_pipeline),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/automatic-pipeline", self.post_automatic_pipeline),
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/automatic-pipeline/reports/(autorun_[0-9a-f]{{32}})/files/([0-9]+)", self.get_automatic_pipeline_report),
+            ("GET", rf"/api/v1/studies/{ID}/analysis-plan/automatic-pipeline/exploratory/(a06explore_[0-9a-f]{{32}})/files/([0-9]+)", self.get_automatic_exploratory_file),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/a00-followup", self.post_a00_followup),
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/a03-input-review", self.get_a03_input_review),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/a03-input-review", self.post_a03_input_review),
@@ -698,6 +699,10 @@ class App:
         """核验并下载本次自动分析已归档的报告。"""
         from .automatic_pipeline import report_file
         return report_file(self, req, study_id, run_id, index)
+
+    def get_automatic_exploratory_file(self, req, study_id, identifier, index):
+        from .automatic_pipeline import exploratory_file
+        return exploratory_file(self,req,study_id,identifier,index)
 
     def get_system_acquisition(self,req,study_id):
         """只读三库原件获取条件、实际失败和逐库恢复进度。"""

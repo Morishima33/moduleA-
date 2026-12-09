@@ -229,7 +229,20 @@ def info(workflow, sid, *, stage=None):
                 qualified.get('run_id') == manifest['current'].get('A06_PREP') and
                 qualified.get('counts', {}).get('ready_pairs') == 0):
             stages[score_index] = dict(score, run_id=qualified['run_id'], module_id='A06_PREP')
-    if stage == 'A06' and not stale:
+    supplement=None
+    if not stale and state in ('partial','complete') and manifest.get('automatic_a06_exploratory_records'):
+        from . import automatic_exploratory
+        supplement=automatic_exploratory.current(workflow,manifest)
+        if supplement:
+            index=list(GRAPH).index('A06')
+            stages[index]=automatic_exploratory.stage_row(supplement,stages[index],preview=stage=='A06')
+            if stages[index]['state']=='complete':
+                startable=bool(startable and not retry_prep)
+                retry_prep=None
+            if stages[index]['state']=='complete' and all(item['state'] in ACCEPTED|{'not_applicable','unchanged'}
+                    for item in stages):
+                state='complete'
+    if stage == 'A06' and not stale and not supplement:
         row = next(item for item in stages if item['stage'] == 'A06')
         stages[stages.index(row)] = _score_preview(workflow, manifest, value, row)
     elif stage in ('A03', 'A04', 'A05') and not stale:
@@ -237,6 +250,8 @@ def info(workflow, sid, *, stage=None):
         stages[stages.index(row)] = _result_preview(workflow, manifest, row)
     message = ('资料或方案已更新，可以启动新一轮。' if stale else value.get('message_zh')
                or ('按当前登记和保存方案自动计算。' if supported else '此研究仍使用原入口。'))
+    if supplement:
+        message='A06 探索补算及图件已归档。'
     if manifest.get('trashed'):
         message = '研究已归档。恢复后可以启动计算。'
     elif supported and not manifest.get('analysis_plan_records'):
@@ -358,6 +373,7 @@ def start(workflow, sid, expected_input_hash, *, structure_priorities=None):
                   'input_at_start': _input(manifest), 'external_sources': external_sources(manifest),
                   'plan_file': manifest['analysis_plan_records'][-1], 'a00': plan['expected_a00'],
                   'official_request_retries': True,
+                  'a06_exploratory': True,
                   'receptor_path_adapter': True,
                   'a06_backup':{'version':BACKUP_VERSION,'include_missing':allow_backups,'priorities':preferences},
                   'human_review_written': False, 'created_at': now()}
@@ -466,16 +482,27 @@ def execute(workflow, sid, run_id, *, tools=None, progress=None):
         done={stage:value['stages'][stage] for stage in GRAPH}
     else:
         done = run_graph(GRAPH, stages.run, record)
-    state = 'complete' if all(row['state'] in (ACCEPTED | {'not_applicable'}) for row in done.values()) else 'partial'
     dock=done['A06']
-    if intent.get('official_request_retries') and dock.get('counts',{}).get('scored_pairs',0)>0:
+    supplement=None
+    if intent.get('a06_exploratory') and dock['state']=='partial':
+        from . import automatic_exploratory
+        try:
+            supplement=automatic_exploratory.run(workflow,sid,tools,progress or (lambda _:None))
+        except (ValueError, OSError, KeyError) as error:
+            dock=dict(dock,evidence=[*dock.get('evidence',[]),
+                {'label_zh':'探索补算未发布','text':str(error) or type(error).__name__}])
+        if supplement:
+            dock=automatic_exploratory.stage_row(supplement,dock)
+    if not supplement and intent.get('official_request_retries') and dock.get('counts',{}).get('scored_pairs',0)>0:
         try:
             if progress:progress('正在生成对接热图')
             dock=dict(dock,downloads=_export_a06(workflow,sid,dock))
         except Exception as error:
             dock=dict(dock,evidence=[*dock.get('evidence',[]),
                 {'label_zh':'热图生成失败','text':str(error) or type(error).__name__}])
+    if done['A06']!=dock:
         done['A06']=dock;record(dock)
+    state = 'complete' if all(row['state'] in (ACCEPTED | {'not_applicable'}) for row in done.values()) else 'partial'
     if retry:
         earlier=_state(workflow,previous_intent)
         if earlier.get('report'):value['report']=earlier['report']

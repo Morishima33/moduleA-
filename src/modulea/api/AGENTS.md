@@ -12,6 +12,8 @@ GET 可带单值 `stage=A03`、`A04`、`A05` 或 `A06`。只在查看该阶段�
 
 GET `/studies/{sid}/analysis-plan/automatic-pipeline/reports/{run_id}/files/{index}` 只下载该研究已登记的主报告或简略版，并对 HTTP 实际返回的字节核验长度和 SHA-256。任务中断由服务启动恢复，明确取消后只可从当前研究的自动分析入口重新明确启动。
 
+新自动任务在 A06 原评分存在缺项时按 `A06.exploratory.1` 复核。仅共晶重对接 RMSD 未通过原 2 Å 且其它质控满足时，允许探索上限 3.5 Å。原始 Top-1 只发生单个 H/HD 越界时，允许至搜索盒最短距离不超过 0.15 Å。继续采用同批工具、固定原件和原几何，旧运行、评分原件和独立复核保持。探索结果绑定原准备和评分，并以相同档案生成预览、完整矩阵和热图。A06可返回 `exploratory_id`、`heatmap_url` 和对应下载。GET `/studies/{sid}/analysis-plan/automatic-pipeline/exploratory/{id}/files/{index}` 核验实际文件指纹，只有PNG可附 `?inline=1` 作同源预览。浏览不触发补算。
+
 ## 计算工作台继续当前个性化研究
 
 GET `/studies/{sid}/analysis-plan/system-pipeline` 的 `current_action` 为空时沿用原批次入口。已进入分阶段计算的个性化研究返回当前动作；早期统一任务失败后已有分阶段交集时，按当前交集继续。动作含 `kind`（`task`、`review`、`waiting`、`busy`）、`module_id`、`title_zh`、`detail_zh`、`expected_input_hash`，活动任务另含 `task_id`。读取不排队、不生成科学结果。

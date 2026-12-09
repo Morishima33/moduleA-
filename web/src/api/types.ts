@@ -974,6 +974,8 @@ export interface AutomaticPipelineStage {
   module_id?: string | null;
   counts?: Record<string, number | string>;
   evidence?: { label_zh: string; text?: string; text_zh?: string; url?: string }[];
+  exploratory_id?: string;
+  heatmap_url?: string;
   downloads?: { label_zh: string; url: string }[];
   result_preview?: { title_zh: string; columns: string[]; total: number; rows: (string | number | null)[][] }[];
   preview?: {

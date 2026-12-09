@@ -86,3 +86,22 @@ def report_file(app, req, sid, run_id, index):
     except (OSError, ValueError) as error:
         raise ApiError(503, 'ARCHIVE_UNAVAILABLE', '报告核验未通过。' + str(error), retryable=True) from error
     return 'verified_download', raw, path.name, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', False
+
+
+def exploratory_file(app, req, sid, identifier, index):
+    from ..core import automatic_exploratory
+
+    inline=req.query=={'inline':['1']} and index in ('0','1')
+    if req.query and not inline:
+        raise ApiError(422, 'VALIDATION_FAILED', '只允许预览 PNG 图件。')
+    try:
+        path, record = automatic_exploratory.download(app.kernel.read_workflow(),sid,identifier,int(index))
+        raw=path.read_bytes()
+        if len(raw)!=record['bytes'] or sha256(raw).hexdigest()!=record['sha256']:
+            raise ContractError('图件读取期间发生变化。')
+    except (FileNotFoundError, KeyError) as error:
+        raise ApiError(404, 'NOT_FOUND', '找不到探索补算图件。') from error
+    except (OSError, ValueError) as error:
+        raise ApiError(503, 'ARCHIVE_UNAVAILABLE', '探索图件核验未通过。', retryable=True) from error
+    media='image/png' if path.suffix=='.png' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    return 'verified_download', raw, path.name, media, inline

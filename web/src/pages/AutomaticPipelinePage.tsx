@@ -36,7 +36,8 @@ function hasPreview(stage: string): stage is AutomaticPreviewStage {
   return stage === 'A03' || stage === 'A04' || stage === 'A05' || stage === 'A06';
 }
 const countNames: Record<string, string> = {
-  pair_count: '对接组合', ready_pairs: '通过准备与质控', scored_pairs: '已评分', na_pairs: '未取得评分（NA）',
+  pair_count: '对接组合', ready_pairs: '通过准备与质控', scored_pairs: '已评分',
+  na_pairs: '未取得评分（NA）', failed_pairs: '评分失败',
 };
 
 /** 优先采用接口给出的阶段名称。 */
@@ -129,8 +130,8 @@ function StageResult({ studyId, stage, primary }: {
       {counts.map(([label, count]) => <div key={label}><dt>{countNames[label] ?? label}</dt><dd>{count}</dd></div>)}
     </dl>}
     {stage.run_id && previewStates.has(stage.state) && hasPreview(stage.stage) &&
-      <ReadStagePreview key={`${studyId}:${stage.run_id}`} studyId={studyId} stage={stage.stage} runId={stage.run_id} />}
-    {stage.run_id && resultModules.has(moduleId) && <div>
+      <ReadStagePreview key={`${studyId}:${stage.exploratory_id ?? stage.run_id}`} studyId={studyId} stage={stage.stage} runId={stage.run_id} />}
+    {stage.run_id && !stage.exploratory_id && resultModules.has(moduleId) && <div>
       <a href={hrefFor({ page: 'study', studyId, moduleId, runId: stage.run_id })}>
         {stage.stage === 'A06' ? (moduleId === 'A06_PREP' ? '查看准备结果和缺项' : '查看完整矩阵')
           : ['A03', 'A04', 'A05'].includes(stage.stage) ? '查看完整图表' : '查看本次结果'}
@@ -139,6 +140,8 @@ function StageResult({ studyId, stage, primary }: {
     {!!stage.downloads?.length && <div className="automatic-stage-head">
       {stage.downloads.map(file => <a key={file.url} href={apiUrl(file.url)}>{file.label_zh}</a>)}
     </div>}
+    {stage.heatmap_url && <img src={apiUrl(stage.heatmap_url)} alt="本批探索补算后的完整 A06 热图"
+      loading="lazy" style={{maxWidth:'100%',height:'auto',display:'block'}} />}
     {!!stage.evidence?.length && <details>
       <summary>核验记录</summary>
       <ul>{stage.evidence.map((item, index) => <li key={index}>
