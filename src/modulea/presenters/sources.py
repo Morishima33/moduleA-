@@ -66,7 +66,7 @@ def present_a01_multisource(result: dict, ctx: dict) -> Parts:
     s = result.get("summary") or {}
     t = tables_of(result)
     parts = Parts()
-    if s.get('component_source_profile') in ('A01.system_publication.1','A01.system_publication.2') and s.get('source_binding_protocol') == 'A01.system_source_binding.1':
+    if s.get('component_source_profile') in ('A01.system_publication.1','A01.system_publication.2','A01.system_publication.3') and s.get('source_binding_protocol') == 'A01.system_source_binding.1':
         parts.special['system_component_publication'] = {
             'source_binding_protocol': s['source_binding_protocol'],
             'message_zh': '本版结果来自本研究系统绑定的三库原件；候选身份与结构待核仍保留。当前获取资格、来源版本及后续接续请在统一执行页核对，不以旧人工上传清单判断缺库。',
@@ -106,6 +106,9 @@ def present_a01_multisource(result: dict, ctx: dict) -> Parts:
         parts.focus.append(focus("本研究身份例外决定", str(excluded) + "；该决定仅适用于当前研究及绑定版本。", tier="should_know"))
     for notice in s.get('identity_limitations_zh',[]):
         parts.focus.append(focus('本批明确身份例外（仅流程测试）',notice,tier='should_know'))
+    if s.get('formal_exclusion_notice_zh'):
+        count = s['明确暂不采用身份组数']
+        parts.focus.append(focus('本批排除记录', f'{count} 项。{s["formal_exclusion_notice_zh"]}', tier='should_know'))
     parts.focus.append(focus("已有关系的证据范围", "数据库已有关系及人类HGNC身份不等于人体直接结合实验证据；本方案未增加新的靶点预测。", tier="should_know"))
     if s.get("handoff_blocked"):
         detail = (f"三库完整性待核 {s.get('完整性待核项数', 0)} 项，身份未决 {s.get('未决身份组数', 0)} 组。请在本页资料区核对并保存处理；当前A02保持。"

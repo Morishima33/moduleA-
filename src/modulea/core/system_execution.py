@@ -3,6 +3,7 @@ from copy import deepcopy
 from contracts import SCHEMA_VERSION,ContractError,fingerprint,require,safe_id
 from storage import file_record,new_id,now,read_json,verified_file,write_json,write_lock
 from . import system_validation as validation
+from . import a01_formal_exclusions
 
 VERSION='ModuleA.system_execution.1'
 BATCHES='analysis_plan_system_batch_records'
@@ -33,6 +34,8 @@ def scientific_version(module,config):
         return config.get('text_encoding_rule')=='R.unicode_literals.1'
     if module=='A01' and config.get('version')=='A01.system_publication.2':
         return config.get('identity_exception_protocol')=='ModuleA.identity_exception.1'
+    if module == 'A01' and config.get('version') == a01_formal_exclusions.VERSION:
+        return config.get('formal_exclusion_protocol') == a01_formal_exclusions.PROTOCOL
     if module=='A02' and config.get('version')=='A02.system_normalization.6':
         return config.get('source_binding_protocol')=='A02.system_source_reuse.2'
     if module=='A02' and config.get('version')=='A02.system_normalization.5':
@@ -270,6 +273,8 @@ def is_active(workflow,m,run):
         bound_batch,_=require_batch(workflow,m,run['batch_file'])
         require(set(run['parent_runs'])==dependencies(run['module_id'],bound_batch.get('foundation_stage'))
             and scientific_version(run['module_id'],run['config']), '系统执行科学版本或完整依赖错误')
+        if run['module_id'] == 'A01' and run['config']['version'] == a01_formal_exclusions.VERSION:
+            a01_formal_exclusions.check_active(workflow, m, run)
         if run['config'].get('version')=='A04.plan_network.4':
             require(bound_batch.get('automation_file'), '自动 PPI 补查缺少一次执行授权')
         if run['config'].get('version') in ('A06.system_preparation.3','A06.system_qualification.3','A06.system_scoring.3'):

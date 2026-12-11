@@ -156,6 +156,8 @@ def full_workflow(data_root: Path) -> Workflow:
     validators['A04'] = automatic_identity_validator(root, validators['A04'])
     for module in ('A01', 'A02'):
         validators[module] = concentrated_input_validator(root, module, validators[module])
+    from .a01_formal_exclusions import validator as formal_exclusion_validator
+    validators['A01'] = formal_exclusion_validator(root, validators['A01'])
     validators["A06_PREP"] = path_qualification_validator(root, validators["A06_PREP"])
     validators["A06"] = path_scoring_validator(root, validators["A06"])
     from science_modules.a06.system_preparation_sources import validator as source_preparation_validator

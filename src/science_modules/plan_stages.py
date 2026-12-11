@@ -36,6 +36,13 @@ def a03_facts(home,inputs):
             {'module_id': parent['module_id'], 'temporarily_omitted': len(parent['tables'].get('identity_exception_scope', [])),
              'notice_zh': ' '.join(parent['summary'].get('identity_limitations_zh', []))}
             for parent in parents]
+    formula = parents[0]['summary']
+    if formula.get('formal_exclusion_protocol') == 'ModuleA.a01_formal_exclusions.1':
+        require(purpose == 'formal_research', 'A01 排除决定限原正式研究')
+        tables['input_review_limits'] = [
+            {'module_id': 'A01', 'temporarily_omitted': formula['明确暂不采用身份组数'],
+             'notice_zh': formula['formal_exclusion_notice_zh']}
+        ]
     return calc,summary,tables
 
 
