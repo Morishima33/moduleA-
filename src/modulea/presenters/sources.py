@@ -132,6 +132,8 @@ def present_a02(result: dict, ctx: dict) -> Parts:
     t = tables_of(result)
     sources = source_display_rows(t.get("source_summary") or [])
     parts = Parts()
+    if s.get('source_snapshot_notice_zh'):
+        parts.focus.append(focus('来源版本记录', s['source_snapshot_notice_zh'], tier='should_know'))
     if s.get('protocol_version') in ('A02.historical_collection.1','A02.system_normalization.4','A02.system_normalization.5'):
         parts.special['historical_disease_source']={'message_zh':'本版采用已明确限定的历史原件；版本说明保持，后续从统一执行与续做核对条件，不使用旧分步表单。'}
         for notice in s.get('source_limitations_zh',[]):parts.focus.append(focus('历史数据库版本例外（仅流程测试）',notice,tier='should_know'))

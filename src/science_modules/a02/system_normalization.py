@@ -3,6 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 from contracts import fingerprint,require
 from storage import read_json,verified_file
+from .source_release import release_note, record_notes
 
 VERSION='A02.system_normalization.1'
 
@@ -49,11 +50,13 @@ def facts(home,inputs):
     sources=read_json(verified_file(home,manifests[0]));profile=source_profile('A02.source_profile.3')
     require(sources['source_profile']==profile and base['summary']['source_profile']==profile['version']
         and base['summary']['databases']==profile['databases'],'系统标准化要求现代五库方案')
-    datasets=[]
+    datasets=[];release_notes=[]
     for item in sources['datasets']:
         raw=verified_file(home,item['source_record']).read_bytes()
         validate_source_identity(intake['summary'],item,raw)
-        require(item['version'].strip().casefold() not in ('','unknown','未知','未注明'),'五库来源版本待核，不能系统交接')
+        note = release_note(item, item['source_record'])
+        if note:
+            release_notes.append(note)
         if purpose=='formal_research':
             require(item['format'] not in ('otp_legacy','disgenet_legacy'),'正式研究不能使用旧恢复来源')
         datasets.append(dict(item,data=raw))
@@ -84,6 +87,7 @@ def facts(home,inputs):
     summary,tables,anomalies=compute(base,mapper,'A02',scopes,False,None,purpose,identity)
     # 新显式协议允许范围未决暂缓；身份未决仍阻断，不改变旧compute/validator。
     require(not tables['identity_issues'],'疾病基因存在关键身份未决，不能系统交接')
+    record_notes(release_notes, summary, tables)
     tables['scope_system_decisions']=decisions
     tables['scope_decisions_final']=[dict(row,authority_kind='system_validation') for row in tables['scope_decisions_final']]
     summary.update(protocol_version=VERSION,analysis_plan_id=plan['plan_id'],analysis_parameter_hash=plan['plan']['parameter_hash'],

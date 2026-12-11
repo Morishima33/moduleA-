@@ -34,6 +34,7 @@ def required_inputs(workflow,m,batch=None):
     """必需原件只读预检；不联网获取，不把缺失、失败或未检索记为零条。"""
     home=workflow.location(m['study_id']);initial=batch['initial_binding'] if batch else m
     from . import system_disease_sources
+    from science_modules.a02.source_release import release_note
     binding=system_disease_sources.read(workflow,m,batch) if batch and batch.get('disease_source_file') else system_disease_sources.resolve(workflow,m,initial)
     rid=binding['base_run_id']
     run=workflow.run(m,rid);result=workflow.result(m,rid)
@@ -53,10 +54,13 @@ def required_inputs(workflow,m,batch=None):
             and (not batch or batch['plan_file']==value['binding']['plan_file']),'例外与本批方案或原件不同')
     require(len(rows)==5 and {r['database'] for r in rows}=={'GeneCards','OMIM','TTD','PharmGKB','OTP'},'五库原件缺失，不启动统一科学处理')
     for row in rows:
-        require(isinstance(row.get('version'),str) and (row['version'].strip().casefold() not in ('','unknown','未知','未注明')
-            or historical and row['database'] in ('GeneCards','OMIM') and any(slot['database']==row['database'] and slot['archive']==row['source_record'] for slot in value['binding']['sources'])),
-            '五库来源版本待核：'+row['database']+'。请在 A02 核对原件版本或补入带版本说明的原始导出。')
         verified_file(home,row['source_record'])
+        if historical:
+            require(isinstance(row.get('version'),str) and (row['version'].strip().casefold() not in ('','unknown','未知','未注明')
+                or row['database'] in ('GeneCards','OMIM') and any(slot['database']==row['database'] and slot['archive']==row['source_record'] for slot in value['binding']['sources'])),
+                '历史五库来源版本待核：'+row['database'])
+        else:
+            release_note(row, row['source_record'])
     return True
 
 

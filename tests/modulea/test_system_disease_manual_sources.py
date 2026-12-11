@@ -113,16 +113,18 @@ class SystemDiseaseManualSourcesTests(unittest.TestCase):
         m=self.w.load(self.sid);self.assertEqual(m['reviews'],[]);self.assertEqual(set(m['current']),{'A00','A02'})
         self.assertEqual(len(build_trace(self.w,self.sid)['plan_decisions']['disease_manual_sources']),2)
 
-    def test_unknown_version_can_be_archived_but_disease_acquisition_still_blocks_it(self):
+    def test_unknown_version_with_traceable_original_allows_disease_acquisition(self):
         from modulea.core import system_disease_acquisition as acquisition
         from science_modules.a02 import system_acquisition as science
         from tests.modulea.test_system_disease_acquisition import synthetic_source
         for db in ('GeneCards','OMIM'):
             body=self.body(db);body['source']['version']='未知';self.w.stage_analysis_plan_system_disease_source(self.sid,body,self.raw)
-        self.assertTrue(all(row['status_zh']=='已预上传；版本待核' for row in core.info(self.w,self.sid)['sources']))
+        self.assertTrue(all(row['status_zh']=='已预上传，按原件追溯' for row in core.info(self.w,self.sid)['sources']))
         value=acquisition.info(self.w,self.sid)
         body={key:value[key] for key in ('expected_a00','expected_plan_id','expected_input_hash')}|{
-            'request_id':'diseaseacqreq_'+uuid4().hex,'author':'明确合成版本阻断测试','note':'未知版本不冒充完整原件','confirmed':True}
+            'request_id':'diseaseacqreq_'+uuid4().hex,'author':'合成原件追溯测试','note':'按实际原件和获取日期追溯','confirmed':True}
         with patch.object(science,'fetch_source',side_effect=synthetic_source):result=self.w.acquire_analysis_plan_system_disease_sources(self.sid,body)
-        self.assertEqual(result['state'],'incomplete');self.assertEqual([r['state'] for r in result['sources'][:2]],['failed','failed'])
-        self.assertTrue(all('版本待核' in r['reason_zh'] for r in result['sources'][:2]));self.assertNotIn('A02',self.w.load(self.sid)['current'])
+        self.assertEqual(result['state'],'complete')
+        self.assertEqual([r['state'] for r in result['sources'][:2]],['ready','ready'])
+        self.assertTrue(all(r['source']['version']=='未知' and r['archive']['sha256'] for r in result['sources'][:2]))
+        self.assertNotIn('A02',self.w.load(self.sid)['current'])

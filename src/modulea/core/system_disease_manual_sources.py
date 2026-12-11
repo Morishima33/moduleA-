@@ -1,8 +1,9 @@
 """新方案未批准登记的疾病原件预上传：标准库资格与公开Workflow原子回执。"""
 from copy import deepcopy
 import hashlib
-from contracts import fingerprint,require,safe_id
+from contracts import ContractError,fingerprint,require,safe_id
 from storage import file_record,new_id,now,read_json,verified_file,write_json
+from science_modules.a02.source_release import release_note
 
 VERSION='A02.system_manual_source.1'
 INDEX='analysis_plan_system_manual_source_records'
@@ -36,7 +37,12 @@ def info(w,sid):
                 verified_file(w.location(sid),row['source_record'])
                 if row['database'] in FORMATS:
                     source={k:deepcopy(row.get(k)) for k in ('database','name','query','retrieved_at','version','format','bytes','sha256','source_record')}
-                    source['status_zh']='已预上传；版本待核' if str(row.get('version','')).casefold() in ('','unknown','未知','未注明') else '已预上传，待明确核验五库'
+                    try:
+                        note = release_note(row, row['source_record'])
+                    except ContractError:
+                        source['status_zh'] = '已预上传，获取记录待核'
+                    else:
+                        source['status_zh'] = '已预上传，按原件追溯' if note else '已预上传，待明确核验五库'
                     sources.append(source)
     return {'schema_version':VERSION,'supported':base['supported'],'enabled':not blockers,'blockers':blockers,
         'expected_a00':rid,'expected_plan_id':base['expected_plan_id'],

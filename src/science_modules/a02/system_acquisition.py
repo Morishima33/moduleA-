@@ -5,6 +5,7 @@ from contracts import fingerprint,require
 from storage import file_record,new_id,now,read_json,verified_file,write_json
 from disease import metadata,parse_source
 from source_identity import validate_source_identity
+from .source_release import release_note
 
 VERSION='A02.system_acquisition.1'
 DATABASES=('GeneCards','OMIM','TTD','PharmGKB','OTP')
@@ -22,9 +23,9 @@ def validate_source(home,row,request):
         '疾病原件来源状态无效')
     source=row['source'];require(source==metadata(source) and source['database']==row['database']
         and source['format']!='source_failure' and source['source_status']!='query_failed','失败或元数据异常不能当有效疾病来源')
-    require(source['version'].casefold() not in ('','unknown','未知','未注明'),'疾病来源版本待核，不能采用原件')
     if row['mode']=='downloaded':require(row['database'] in ('TTD','PharmGKB','OTP'),'受限资料不能伪装自动获取')
     raw=verified_file(home,row['archive']).read_bytes();validate_source_identity(intake(home,request),source,raw)
+    release_note(source, row['archive'])
     if row.get('reused_from_source'):
         origin=read_json(verified_file(home,row['reused_from_source']));old=origin['source']
         original_request=read_json(verified_file(home,origin['request_file']))
