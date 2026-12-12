@@ -82,10 +82,25 @@ export default function App() {
     }
     // 新页面自身已经读取当前归档；发现任务不再立即重发整套页面请求。
     void recover(false);
-    const refocus = () => { void recover(true); };
+    // 首次点击前窗口可能尚未获得焦点。只有离开后再返回才需要重新读取当前页。
+    let away = document.visibilityState === 'hidden';
+    const leave = () => { away = true; };
+    const refocus = () => {
+      if (document.visibilityState === 'hidden') { leave(); return; }
+      if (away) {
+        away = false;
+        void recover(true);
+      }
+    };
+    window.addEventListener('blur', leave);
     window.addEventListener('focus', refocus);
     document.addEventListener('visibilitychange', refocus);
-    return () => { current = false; window.removeEventListener('focus', refocus); document.removeEventListener('visibilitychange', refocus); };
+    return () => {
+      current = false;
+      window.removeEventListener('blur', leave);
+      window.removeEventListener('focus', refocus);
+      document.removeEventListener('visibilitychange', refocus);
+    };
   }, [trackTasks, bumpRefresh, route.studyId]);
 
   // 串行轻量轮询；终态刷新并补一次核对，不在每次轮询重载研究归档。

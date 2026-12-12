@@ -1,3 +1,8 @@
+# 本机 A02 模型配置
+
+- A02 模型建议默认关闭。Windows 用户可双击仓库根目录的 `configure_a02_ai.cmd`，输入账户可用的 OpenAI API 模型 ID 和密钥。脚本使用 `https://api.openai.com/v1/chat/completions`，密钥输入隐藏，配置写入当前 Windows 用户的环境变量。配置后从资源管理器双击 `restart_v2.cmd`。真正的 API 请求由工作台上的 A02 模型建议操作发起。
+- 用户环境变量由本机账户及其可访问的进程读取。要停用模型，在 Windows 用户环境变量中删除 `MODULEA_A02_AI_API_KEY` 后重启工作台。可直接设置 `MODULEA_A02_AI_API_URL`、`MODULEA_A02_AI_MODEL` 和 `MODULEA_A02_AI_API_KEY` 并从同一环境启动服务。缺任一项时继续使用原人工核验流程。
+
 # 项目上传工具
 
 - `github_upload.ps1`：PowerShell 7.2+，模块完成并通过相应检查后，只提交明确文件并上传 `development`。

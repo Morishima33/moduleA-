@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib,json,tempfile,threading,time,unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 from contracts import ContractError
 from disease import run_disease
 from modulea.core import normalization_bridge as bridge
@@ -51,6 +52,51 @@ class PlanNormalizationBridgeTests(unittest.TestCase):
         before=self.w.load(self.sid)
         with self.assertRaisesRegex(ContractError,'重新发布A01'):science.preview(self.w,self.sid)
         self.assertEqual(self.w.load(self.sid),before)
+
+    def test_formal_exclusion_preview_precedes_approval_and_publication_only_writes_a02(self):
+        from modulea.core import a01_formal_exclusions as exclusions
+
+        before = self.w.load(self.sid)
+        rid = before['current']['A01']
+        original_run, original_result, original_approval = self.w.run, self.w.result, self.w.approved
+        run = original_run(before, rid)
+        run = dict(run, config=dict(run['config'], version=exclusions.VERSION))
+        base = original_result(before, rid)
+        base = dict(base, tables={name: rows for name, rows in base['tables'].items()
+                                  if name != 'compound_targets'})
+        approved = False
+        validator_calls = []
+
+        def inspect_exclusion(received_run, summary, tables, anomalies, outcome):
+            validator_calls.append(received_run)
+            self.assertEqual((received_run, summary, tables, anomalies, outcome),
+                             (run, base['summary'], base['tables'], base['anomalies'], base['outcome']))
+
+        with (patch.object(self.w, 'run', side_effect=lambda m, r: run if r == rid else original_run(m, r)),
+              patch.object(self.w, 'result', side_effect=lambda m, r: base if r == rid else original_result(m, r)),
+              patch.object(self.w, 'approved', side_effect=lambda m, r: approved if r == rid else original_approval(m, r)),
+              patch.object(exclusions, 'validator', return_value=inspect_exclusion),
+              patch.object(self.w, '_begin', wraps=self.w._begin) as begin):
+            context = bridge.context(self.w, before, original_result(before, before['current']['A02']), self.settings)
+            self.assertTrue(context['enabled'])
+            self.assertTrue(context['requires_a01_approval'])
+            _, preview = bridge.execute(self.settings, self.w, self.sid, self.body())
+            self.assertEqual([row['module'] for row in preview['modules']], ['A02'])
+            request = self.body('publish', stamp=preview['stamp'], reviewer='明确合成测试复核',
+                                note='明确合成疾病标准化', confirmed=True, accept_omit=False,
+                                accept_source_exception=False)
+            with self.assertRaisesRegex(ContractError, '请先复核通过A01'):
+                bridge.execute(self.settings, self.w, self.sid, request)
+            begin.assert_not_called()
+            approved = True
+            _, made = bridge.execute(self.settings, self.w, self.sid, request)
+            self.assertEqual(made['A01'], base)
+            self.assertEqual([call.args[1] for call in begin.call_args_list], ['A02'])
+        after = self.w.load(self.sid)
+        self.assertEqual(after['current']['A01'], rid)
+        self.assertEqual(after['runs'][rid], before['runs'][rid])
+        self.assertEqual(after['reviews'], before['reviews'])
+        self.assertEqual(len(validator_calls), 2)
 
     def test_actual_http_worker_preview_publish_and_no_a01_replacement(self):
         """复现原来真实任务会报字段错误的入口，验证两项独立worker实际完成。"""

@@ -69,8 +69,8 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
     } finally { setSaving(false); }
   }
 
-  if (allApproved && !feedback) return null;
-  return <section className="card stack" aria-label="A03 交集输入复核">
+  if (allApproved && !feedback) return <section id="intersection-input-review" className="card">两侧已通过复核，请查看当前任务和交集计算条件。</section>;
+  return <section id="intersection-input-review" className="card stack" aria-label="A03 交集输入复核">
     <h2 style={{ margin: 0 }}>核对交集输入</h2>
     <p style={{ margin: 0 }}>一次核对两侧资料。已有通过决定会沿用。</p>
     {!inputViews && !loaded && <Skeleton active paragraph={{ rows: 2 }} />}
@@ -80,7 +80,7 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
         {view.kpis.slice(0, 4).map(item => `${item.label_zh} ${item.text}`).join(' · ')}
       </div>}
       <div>{view.review.blockers?.map(item => item.title_zh).join('、') || view.state.reason_zh}</div>
-      <Button size="small" href={hrefFor({ page: 'study', studyId, moduleId: view.module.module_id })}>查看{view.module.title_zh}</Button>
+      <Button size="small" href={hrefFor({ page: 'study', studyId, moduleId: view.module.module_id })}>{view.review.already_approved ? '查看' : view.review.allowed_decisions.includes('approved') && view.review.can_review ? '复核' : '处理'} {view.module.module_id} · {view.module.title_zh}</Button>
     </div>)}
     {formulaRun && <details>
       <summary>A01 待核与已处理记录</summary>
@@ -123,7 +123,7 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
 }
 
 /** 展开后读取本地资格。模型建议由用户单独请求，供核验时查看。 */
-function DiseaseScopeAdvice({ studyId, busy }: { studyId: string; busy: boolean }) {
+export function DiseaseScopeAdvice({ studyId, busy }: { studyId: string; busy: boolean }) {
   const [advice, setAdvice] = useState<A02ScopeAdvice>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -147,6 +147,7 @@ function DiseaseScopeAdvice({ studyId, busy }: { studyId: string; busy: boolean 
   if (!advice) return error ? <Alert showIcon type="warning" message={error} /> : <Skeleton active paragraph={{ rows: 1 }} />;
   return <div className="stack" style={{ marginTop: 8 }}>
     <Alert showIcon type={advice.state === 'fallback' ? 'warning' : 'info'} message={advice.message_zh} />
+    {advice.state === 'not_configured' && <span className="small">在本机运行 configure_a02_ai.cmd 配置模型和密钥，再运行 restart_v2.cmd。此功能仅辅助判断疾病范围。</span>}
     {!!advice.rule_verified_count && <span>本批现有规则已精确匹配 {advice.rule_verified_count} 组本病条目。</span>}
     {!!advice.pending_count && <span>待核 {advice.pending_count} 组{advice.submitted_count > 0 && advice.submitted_count < advice.pending_count && advice.state !== 'not_configured' ? `，本次可请求 ${advice.submitted_count} 组` : ''}。</span>}
     {['ready', 'fallback'].includes(advice.state) && <Button disabled={busy} loading={loading} onClick={() => void requestAdvice()}>请求模型建议</Button>}

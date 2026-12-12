@@ -819,6 +819,7 @@ export interface PlanPocketRequest {
 
 /** 后台生成的标准化预览，页面不计算基因身份与交接状态。 */
 export interface NormalizationInfo {
+  requires_a01_approval?: boolean;
   enabled: boolean; disabled_reason_zh: string; scope_note_zh: string;
   expected_a00: string; expected_a01: string; expected_a02: string;
   preview: { stamp: string; modules: { module: string; summary: Record<string, unknown>; identity_issues: Record<string, unknown>[] }[]; source_exceptions: Record<string, unknown>[] } | null;

@@ -159,7 +159,7 @@ export default function ReviewPanel({ studyId, view, onSaved, onStale }: Props) 
       <span className="small">本页保留原严格准备记录，当前批次无需重复确认。</span>
     </Box>;
   }
-  if (r.review_at_intersection && !view.historical) {
+  if (r.review_at_intersection && !view.historical && !r.can_review && !r.already_approved) {
     return <Box title="A03 集中复核">
       {view.state.reason_zh && <span className="small">{view.state.reason_zh}</span>}
       {!!r.blockers?.length && <ReviewBlockers studyId={studyId} blockers={r.blockers} />}
@@ -258,7 +258,7 @@ export default function ReviewPanel({ studyId, view, onSaved, onStale }: Props) 
           <Button block size="large" type="primary" loading={saving === 'continue'} disabled={!!saving}
             onClick={() => submit('continue')}>通过 A00，开始计算 A01、A02</Button> :
           <Button block size="large" type={canContinue ? 'default' : 'primary'} loading={saving === 'save'} disabled={!!saving || waitingForA03Archive} onClick={() => submit('save')}>
-            {r.parallel_after_approval && decision === 'approved' ? '通过 A03 并启动 A04、A05' : planId ? '保存复核决定' : '仅保存复核决定'}
+            {r.parallel_after_approval && decision === 'approved' ? '通过 A03 并启动 A04、A05' : planId || r.review_at_intersection ? '保存复核决定' : '仅保存复核决定'}
           </Button>}
         {changeOpen && <Button block type="text" onClick={() => setChangeOpen(false)}>取消更改</Button>}
       </Space>
@@ -269,7 +269,8 @@ export default function ReviewPanel({ studyId, view, onSaved, onStale }: Props) 
       </p>
       <p className="tiny muted" style={{ margin: 0 }}>{view.module.module_id === 'A07' ? '通过表示本版报告已完成复核，不代表已经证明药效。' : '通过只表示本版本可交给下一步使用，不代表已经证明药效。'}</p>
       {/* A01/A02 一起提交 */}
-      {r.batch_with && (
+      {r.review_at_intersection && <Button block href={hrefFor({page:'study', studyId, moduleId:'A03'})}>到 A03 一起核对</Button>}
+      {r.batch_with && !r.review_at_intersection && (
         <>
           <Button block onClick={() => setBatchOpen(true)}>与 {r.batch_with} 一起提交…</Button>
           <BatchReviewModal open={batchOpen} studyId={studyId} current={view} otherId={r.batch_with} onClose={() => setBatchOpen(false)} onSaved={onSaved} onStale={onStale} />
