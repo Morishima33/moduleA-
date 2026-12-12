@@ -4,7 +4,8 @@ from http.client import HTTPException
 import json
 import os
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.error import HTTPError, URLError
+from urllib.request import ProxyHandler, HTTPRedirectHandler, Request, build_opener
 
 from contracts import ContractError, fingerprint
 from disease import SUPPORTED_DATABASES
@@ -139,8 +140,21 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def request_suggestions(config, bound, *, opener=None):
+FAILURES = {
+    'timeout': '模型服务响应超时',
+    'http': '模型服务拒绝请求或暂时不可用',
+    'network': '无法连接模型服务',
+    'invalid_response': '模型返回的条目与要求不符',
+}
+
+
+def request_suggestions(config, bound, diagnostics=None, *, opener=None):
     """只发送提示所需字段；逐项核对响应后再与本地证据合并。"""
+    def fail(code):
+        if diagnostics is not None:
+            diagnostics['reason_code'] = code
+        return []
+
     rows = bound['rows']
     prompt_rows = [{'id': index, 'database': row['database'], 'disease_term': row['disease_term'],
                     'disease_id': row['disease_id']} for index, row in enumerate(rows, 1)]
@@ -154,30 +168,41 @@ def request_suggestions(config, bound, *, opener=None):
     }, ensure_ascii=False).encode('utf-8'), headers={'Content-Type': 'application/json', 'Accept': 'application/json',
                                                     'Authorization': 'Bearer ' + config.key}, method='POST')
     try:
-        send = opener or build_opener(_NoRedirect()).open
+        send = opener or build_opener(ProxyHandler({}), _NoRedirect()).open
         with send(request, timeout=10) as response:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
-            if response.status != 200 or len(raw) > MAX_RESPONSE_BYTES:
-                return []
+            if response.status != 200:
+                return fail('http')
+            if len(raw) > MAX_RESPONSE_BYTES:
+                return fail('invalid_response')
         value = json.loads(raw)
         choices = value['choices']
         if len(choices) != 1 or choices[0].get('finish_reason') != 'stop':
-            return []
+            return fail('invalid_response')
         document = json.loads(choices[0]['message']['content'])
-    except (OSError, HTTPException, ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):
-        return []
+    except TimeoutError:
+        return fail('timeout')
+    except HTTPError as error:
+        error.close()
+        return fail('http')
+    except URLError as error:
+        return fail('timeout' if isinstance(error.reason, TimeoutError) else 'network')
+    except (OSError, HTTPException):
+        return fail('network')
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):
+        return fail('invalid_response')
     if not isinstance(document, dict) or set(document) != {'suggestions'} or not isinstance(document['suggestions'], list):
-        return []
+        return fail('invalid_response')
     by_id = {}
     for item in document['suggestions']:
         if not isinstance(item, dict) or set(item) != {'id', 'suggestion', 'reason_zh'}:
-            return []
+            return fail('invalid_response')
         index, label, reason = item['id'], item['suggestion'], item['reason_zh']
         if (type(index) is not int or not 1 <= index <= len(rows) or index in by_id
                 or not isinstance(label, str) or label not in LABELS or not isinstance(reason, str)
                 or not 1 <= len(reason.strip()) <= 240):
-            return []
+            return fail('invalid_response')
         by_id[index] = {'suggestion': label, 'label_zh': LABELS[label], 'reason_zh': reason.strip()}
     if len(by_id) != len(rows):
-        return []
+        return fail('invalid_response')
     return [row | by_id[index] for index, row in enumerate(rows, 1)]

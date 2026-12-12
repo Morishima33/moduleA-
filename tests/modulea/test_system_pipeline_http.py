@@ -27,6 +27,27 @@ class SystemPipelineHttpTests(unittest.TestCase):
         self.thread=threading.Thread(target=self.server.serve_forever,daemon=True);self.thread.start();self.addCleanup(self.close)
         self.path=f'/studies/{self.sid}/analysis-plan/system-pipeline'
 
+    def test_changed_plan_before_response_is_rejected(self):
+        """仅在临时副本中模拟首读完成后、响应送出前发生的同长度篡改。"""
+        from modulea.core.http_read_evidence import HttpReadEvidence
+        manifest = self.w.load(self.sid)
+        record = manifest['analysis_plan_records'][-1]
+        path = verified_file(self.w.location(self.sid), record)
+        finish = HttpReadEvidence.finish
+        captured = []
+
+        def change(evidence):
+            captured.append(any(item['path'] == record['path'] for _, item, _ in evidence.proofs.values()))
+            data = path.read_bytes()
+            path.write_bytes(b'!' + data[1:])
+            return finish(evidence)
+
+        with patch.object(HttpReadEvidence, 'finish', change):
+            status, reply = self.call('GET', self.path)
+        self.assertEqual(captured, [True])
+        self.assertGreaterEqual(status, 400, reply)
+        self.assertNotIn('batches', reply)
+
     def test_actual_http_once_confirmation_worker_and_read_only_history(self):
         before=self.w.load(self.sid);status,value=self.call('GET',self.path);self.assertEqual(status,200,value)
         self.assertEqual(self.w.load(self.sid),before);self.assertEqual(len(value['batches']),1)

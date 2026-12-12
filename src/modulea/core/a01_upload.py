@@ -4,7 +4,7 @@ from io import BytesIO
 from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile, ZipFile
 
-from contracts import require
+from contracts import ContractError, require
 
 
 def parse_blood_workbook(raw, known_sources):
@@ -25,19 +25,24 @@ def parse_blood_workbook(raw, known_sources):
         require(False, '入血成分 Excel 无法读取')
     try:
         sheet = book['药材-入血成分'] if '药材-入血成分' in book.sheetnames else book.active
-        require(sheet is not None and (sheet.max_row or 0) <= 2001 and (sheet.max_column or 0) <= 64,
+        require(sheet is not None and (sheet.max_column or 0) <= 64,
                 '入血成分表最多 2000 条记录、64 列')
-        rows = sheet.iter_rows(max_row=min(sheet.max_row or 2001, 2001), max_col=min(sheet.max_column or 64, 64), values_only=True)
+        # 部分导出器把整张空白区域也计入维度。读取实际行且不截断第 2001 条。
+        sheet.reset_dimensions()
+        rows = sheet.iter_rows(max_col=64, values_only=True)
         keys = [_text(value) for value in next(rows, ())]
         require(keys.count('入血成分') == keys.count('文献来源') == 1, '入血成分表第一行须包含「入血成分」和「文献来源」')
         groups = defaultdict(list)
         for number, values in enumerate(rows, 2):
+            require(number <= 2001, '入血成分表最多 2000 条记录、64 列')
             row = {field: _text(value) for field, value in zip(keys, values) if field}
             name = row['入血成分']
             if not name and not row['文献来源']:
                 continue
             require(name and row['文献来源'], 'Excel 第 ' + str(number) + ' 行缺少成分或文献来源')
             groups[name].append((number, row))
+    except (IndexError, BadZipFile, ParseError) as error:
+        raise ContractError('入血成分 Excel 行数据无法读取') from error
     finally:
         book.close()
     require(groups, '没有读取到入血证据记录')

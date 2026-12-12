@@ -577,6 +577,21 @@ HANDLERS["a01_plan_publish"] = run_a01_plan
 HANDLERS["a05_plan_enrichment"] = run_a05_plan
 
 
+def run_a01_formal_exclusions(settings, task, manager):
+    """在科学子进程重核原件并发表本批明确的排除决定。"""
+    from ..core.a01_formal_exclusions import publish
+
+    task_id = task['task_id']
+    manager.update(task_id, progress={'step_zh': '从三库原件重核本批待核关系', 'done': 0, 'total': 1})
+    publish(full_workflow(settings.data_root), task['study_id'], json.loads(task['payload']))
+    message = '本批排除决定已保存，可在 A01 和 A03 查看。'
+    manager.update(task_id, progress={'step_zh': message, 'done': 1, 'total': 1})
+    return message
+
+
+HANDLERS['a01_formal_exclusions'] = run_a01_formal_exclusions
+
+
 def run_independent_a05(settings, task, manager):
     """从固定上传输入运行传统 A05，只保存独立结果和附件。"""
     from ..core.independent_a05 import execute

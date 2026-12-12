@@ -127,6 +127,17 @@ class A02AdviceTest(unittest.TestCase):
         self.assertEqual(len(bound['rows']), core.MAX_ROWS)
         self.assertEqual(bound['rows'][0]['scope_id'], 'fixture0')
 
+    def test_direct_connection_and_safe_failure_codes(self):
+        from urllib.error import URLError
+        for failure, code in [(TimeoutError('private'), 'timeout'), (URLError('private'), 'network')]:
+            with patch.object(core, 'configuration', return_value=self.config), patch.object(core, 'build_opener') as factory:
+                factory.return_value.open.side_effect = failure
+                response = api.suggest(self.app, self.request(), self.sid)
+                self.assertEqual(factory.call_args.args[0].proxies, {})
+                self.assertEqual(response['reason_code'], code)
+                self.assertNotIn('private', str(response))
+                self.assertEqual(response['suggestions'], [])
+
     def test_provider_failure_and_invented_or_duplicate_ids_fall_back(self):
         bound = self.bound()
         invalid = [{'id': 2, 'suggestion': 'outside', 'reason_zh': '虚构条目'},

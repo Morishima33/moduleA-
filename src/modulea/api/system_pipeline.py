@@ -2,7 +2,6 @@
 from contracts import ContractError,require
 from storage import read_json,verified_file
 from ..core import system_execution,system_pipeline
-from ..core.read_evidence import current_evidence
 from .errors import ApiError,from_contract
 
 
@@ -14,13 +13,11 @@ def info(app,req,sid):
 def _status(app, sid):
     """保持原资格、批次和研究状态判断，复用同一请求的来源文件校验。"""
     from .current_pipeline import next_step
-    w=app.kernel.workflow();active=app.tasks.active_for(sid)
-    evidence = current_evidence(w.root)
-    if evidence is not None and evidence.study_id == sid:
-        # 只给这个 GET 创建的实例接入已有首尾 SHA；原 Workflow.result 仍走完整核验。
-        w.verify_archives = evidence.verify_all
+    from ..core.read_evidence import read_call
+    w = app.kernel.read_workflow()
+    active = app.tasks.active_for(sid)
     with w.handoff_read_cache():
-        candidate=next_step(w,sid,app.settings,active)
+        candidate=read_call(next_step,w,sid,app.settings,active)
         if candidate:
             manifest=w.load(sid);current=manifest['current'];intake=w.result(manifest,current['A00'])['summary']
             action=candidate[0]

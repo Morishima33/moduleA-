@@ -1,7 +1,6 @@
 """独立 A05 上传、传统富集、完整复算和运行归档。"""
 import hashlib
 import io
-from itertools import repeat
 import json
 import os
 from pathlib import Path
@@ -166,35 +165,41 @@ def input_request(settings, sid, body):
                 source_protocol=VERSION)
 
 
-def read_excel(raw, body):
+def read_excel(raw, body, *, uploaded_sheets=None):
     """读取明确选择的列，保留可定位的 Excel 原行号。"""
     from openpyxl import load_workbook
     from openpyxl.utils.exceptions import InvalidFileException
+    from openpyxl.worksheet._reader import WorkSheetParser
 
-    require(body['sheet'] in workbook_sheets(raw), '原文件中没有所选工作表')
+    sheets = workbook_sheets(raw) if uploaded_sheets is None else uploaded_sheets
+    require(body['sheet'] in sheets, '原文件中没有所选工作表')
     try:
         workbook = load_workbook(io.BytesIO(raw), read_only=True, data_only=False, keep_links=False)
         try:
             sheet = workbook[body['sheet']]
-            sheet.reset_dimensions()
             gene_col = column_number(body['gene_column'])
-            id_col = column_number(body['id_column']) if body['id_column'] else gene_col
+            id_col = column_number(body['id_column']) if body['id_column'] else None
             start = body['header_row'] + 1
             rows = []
 
-            def cells_at(column):
-                """每次只解析指定窄列，避免两个所选列相距很远时生成宽行。"""
-                return (cells[0] for cells in sheet.iter_rows(min_row=start, min_col=column, max_col=column))
-
-            companions = cells_at(id_col) if body['id_column'] else repeat(None)
-            for row_number, (gene, companion) in enumerate(zip(cells_at(gene_col), companions), start):
-                require(row_number <= MAX_SHEET_ROW, 'Excel 工作表超出读取行数上限')
-                values = [str(cell.value).strip() if cell is not None and cell.value is not None else ''
-                          for cell in (gene, companion)]
-                if any(values):
-                    formula = any(cell is not None and cell.data_type == 'f' for cell in (gene, companion))
-                    rows.append((row_number, *values, '所选列含公式，请转为数值或文本后重传' if formula else ''))
-                    require(len(rows) <= MAX_INPUT, f'输入基因资料超出 {MAX_INPUT:,} 行')
+            # 复用项目科学环境 openpyxl 3.1.5 的只读解析器，避免为相距很远的两列生成空单元格。
+            with sheet._get_source() as source:
+                parser = WorkSheetParser(source, sheet._shared_strings, data_only=False,
+                                         epoch=workbook.epoch, date_formats=workbook._date_formats,
+                                         timedelta_formats=workbook._timedelta_formats)
+                for row_number, cells in parser.parse():
+                    require(row_number <= MAX_SHEET_ROW, 'Excel 工作表超出读取行数上限')
+                    if row_number < start:
+                        continue
+                    by_column = {cell['column']: cell for cell in cells if cell['column'] in (gene_col, id_col)}
+                    selected = (by_column.get(gene_col, {}), by_column.get(id_col, {}))
+                    values = [str(cell['value']).strip() if cell.get('value') is not None else ''
+                              for cell in selected]
+                    if any(values):
+                        formula = any(cell.get('data_type') == 'f' for cell in selected)
+                        problem = '所选列含公式，请转为数值或文本后重传' if formula else ''
+                        rows.append((row_number, *values, problem))
+                        require(len(rows) <= MAX_INPUT, f'输入基因资料超出 {MAX_INPUT:,} 行')
             return rows
         finally:
             workbook.close()
@@ -342,14 +347,19 @@ def report_selection(tables, catalog, lexicon):
             tid = row['ID']
             label = english(row)
             if group == 'KEGG':
-                entries = catalog['pathways'].get(tid[3:]) if re.fullmatch(r'hsa\d{5}', tid) else None
+                human_pathway_id = re.fullmatch(r'hsa\d{5}', tid)
+                entries = catalog['pathways'].get(tid[3:]) if human_pathway_id else None
                 if not entries:
+                    reason = ('本次 KEGG 分类快照未收录该显著条目' if human_pathway_id
+                              else '条目编号不符合 KEGG 人类通路编号格式')
                     unresolved.append(tid)
-                    annotations[tid] = dict(decision='unclassified', source=catalog['source_url'])
+                    annotations[tid] = dict(decision='unclassified', source=catalog['source_url'], reason=reason)
                     continue
                 categories = sorted({item['category'] for item in entries})
                 decision = 'exclude' if 'Human Diseases' in categories else 'retain'
-                annotations[tid] = dict(decision=decision, classes=entries, source=f'https://www.kegg.jp/entry/{tid}')
+                reason = '官方分类含 Human Diseases' if decision == 'exclude' else '官方分类已核对且无 Human Diseases'
+                annotations[tid] = dict(decision=decision, classes=entries, source=f'https://www.kegg.jp/entry/{tid}',
+                                        reason=reason)
                 if decision == 'exclude':
                     excluded.append(tid)
                     continue
@@ -384,7 +394,8 @@ def execute(settings, sid, task_id, body, progress):
         index = body['upload']
         raw = read_checked(scope(settings, sid) / 'uploads' / index['upload_id'], index['file'])
         (folder / 'original.xlsx').write_bytes(raw)
-        rows = read_excel(raw, body)
+        # 上传时已检查容器及工作表名单，以上已验证本次字节与上传归档相同。
+        rows = read_excel(raw, body, uploaded_sheets=index['sheets'])
         input_meta.update(filename=index['filename'], sha256=index['file']['sha256'],
                           **{key: body[key] for key in ('sheet', 'gene_column', 'id_column', 'header_row')})
     else:
@@ -415,20 +426,25 @@ def execute(settings, sid, task_id, body, progress):
                                      source=f'https://amigo.geneontology.org/amigo/term/{tid}'))
     reports, kegg, classifications = report_selection(tables, catalog, lexicon)
     selected = {key: rows[:20 if key == 'KEGG' else 10] for key, rows in reports.items()}
-    pending = [row['ID'] for rows in selected.values() for row in rows if row['translation_status'] != 'checked']
+    missing = [dict(id=row['ID'], english=row['english'], group=group)
+               for group, rows in selected.items() for row in rows if row['translation_status'] != 'checked']
+    pending = [row['id'] for row in missing]
     write_json(folder / 'display_sources.json', dict(catalog=catalog, lexicon=lexicon, classifications=classifications,
                                                     catalog_sha256=hashlib.sha256(catalog_bytes).hexdigest(),
                                                     lexicon_sha256=hashlib.sha256(lexicon_bytes).hexdigest(),
                                                     display_rows=selected))
     public = dict(protocol=VERSION, task_id=task_id, input=input_meta, groups=tables['group_summary'], kegg=kegg,
-                  pending_translations=pending, validation=validation, computed_at=now())
+                  pending_translations=pending, pending_translation_terms=missing, kegg_full_report=True,
+                  validation=validation, computed_at=now())
     progress('生成中文图、英文图与富集报告', 3)
     statistics = dict(config=traditional.CONFIG, summary=summary, tables=tables, validation=validation,
                       input=input_meta, input_audit=audit, classification=classifications, display_rows=selected,
                       metadata=source['metadata'], kegg_sources=source['kegg_sources'],
                       source_files=[source_ref, hgnc_meta])
     write_json(folder / FILES['statistics'][0], statistics)
-    write_report(folder / FILES['report'][0], public, reports, audit)
+    significant_kegg = [dict(translate(row, lexicon), english=english(row), classification=classifications[row['ID']])
+                        for row in tables['kegg_significant']]
+    write_report(folder / FILES['report'][0], public, reports, audit, significant_kegg)
     write_pdfs(folder, settings, FILES, public, selected)
     files = {key: file_record(folder, folder / name, key) for key, (name, _) in FILES.items()}
     write_json(folder / 'result.json', dict(public, files=files))

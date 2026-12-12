@@ -40,7 +40,8 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
   const ready = views.length === 2 && views.every(item => item.review.already_approved ||
     (item.review.can_review && item.review.allowed_decisions.includes('approved')));
   const required = (['A01', 'A02'] as const).filter(module => preview?.issues[module].length);
-  const canConfirm = preview ? preview.purpose === 'workflow_test' && required.every(module => accepted.includes(module)) : ready;
+  const testPreview = preview?.purpose === 'workflow_test' ? preview : null;
+  const canConfirm = testPreview ? required.every(module => accepted.includes(module)) : ready;
   const formulaRun = views.find(view => view.module.module_id === 'A01')?.run?.run_id;
   const diseaseView = views.find(view => view.module.module_id === 'A02');
   const diseaseRun = diseaseView?.run?.run_id;
@@ -57,8 +58,8 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
         decision: view.review.already_approved ? '' as const : 'approved' as const,
         note: note.trim(),
       }]));
-      const result = preview
-        ? await api.confirmA03Input(studyId, { token: preview.token, reviewer: reviewer.trim(), note: note.trim(), omit: required, confirmed: true })
+      const result = testPreview
+        ? await api.confirmA03Input(studyId, { token: testPreview.token, reviewer: reviewer.trim(), note: note.trim(), omit: required, confirmed: true })
         : await api.batchReview(studyId, { reviewer: reviewer.trim(), entries, continue_to_a03: true, expected_plan_id: planId });
       setFeedback(result.message_zh);
       if (result.task) { app.trackTasks([result.task]); app.openTasks(result.task.task_id); }
@@ -73,7 +74,7 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
     <h2 style={{ margin: 0 }}>核对交集输入</h2>
     <p style={{ margin: 0 }}>一次核对两侧资料。已有通过决定会沿用。</p>
     {!inputViews && !loaded && <Skeleton active paragraph={{ rows: 2 }} />}
-    {!preview && views.map(view => <div key={view.module.module_id}>
+    {!testPreview && views.map(view => <div key={view.module.module_id}>
       <strong>{view.module.module_id} · {view.state.label_zh}</strong>
       {view.kpis.length > 0 && <div className="small muted">
         {view.kpis.slice(0, 4).map(item => `${item.label_zh} ${item.text}`).join(' · ')}
@@ -107,13 +108,13 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
         <summary>A02 · {preview.issues.scope.length} 组疾病条目范围待核，本次暂缓纳入</summary>
         <EvidenceTable rows={preview.issues.scope} scope />
       </details>}
-      {preview.purpose !== 'workflow_test' && <Alert type="warning" message="正式研究须补齐身份依据后才能计算交集。" />}
+      {preview.purpose !== 'workflow_test' && <Alert type="warning" message="请在上方对应阶段处理待核记录，再回到这里核对交集。" />}
     </>}
     {(ready || preview?.purpose === 'workflow_test') && !allApproved && <Space direction="vertical" style={{ width: '100%' }}>
       <Input aria-label="核验人" placeholder="填写姓名" value={reviewer} onChange={event => setReviewer(event.target.value)} maxLength={60} />
       <Input.TextArea aria-label="核验依据" placeholder="说明本次核验依据" value={note} onChange={event => setNote(event.target.value)} maxLength={2000} />
       <Button type="primary" loading={saving} disabled={busy || !canConfirm || !reviewer.trim() || !note.trim()} onClick={() => void submit()}>
-        {preview ? '确认并生成交集图表' : '通过两侧输入并生成交集图表'}
+        {testPreview ? '确认并生成交集图表' : '通过两侧输入并生成交集图表'}
       </Button>
     </Space>}
     {busy && <p className="small muted">后台任务完成后可提交。</p>}

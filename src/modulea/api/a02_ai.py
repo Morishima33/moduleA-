@@ -35,8 +35,13 @@ def suggest(app, req, sid):
         raise ApiError(409, 'STALE_VERSION', '疾病范围资料已改变，请刷新后重新请求建议。')
     if not config or not bound['rows']:
         return core.projection(bound, config)
-    suggestions = core.request_suggestions(config, bound)
+    diagnostics = {}
+    suggestions = core.request_suggestions(config, bound, diagnostics)
     latest = _context(app, sid)
     if latest is None or latest['expected_input_hash'] != bound['expected_input_hash']:
         raise ApiError(409, 'STALE_VERSION', '疾病范围资料已改变，请刷新后重新请求建议。')
-    return core.projection(latest, config, result=suggestions)
+    response = core.projection(latest, config, result=suggestions)
+    reason = diagnostics.get('reason_code')
+    if reason in core.FAILURES:
+        response.update(reason_code=reason, message_zh=core.FAILURES[reason] + '，可按原始资料继续核验。')
+    return response

@@ -15,6 +15,15 @@ class _PageViews(Views):
     def __init__(self,kernel,tasks,study_id,evidence):
         super().__init__(kernel,tasks)
         self.study_id=study_id;self.evidence=evidence;self.snapshot=None
+        self.real_manifest = None
+
+    def _manifest(self, study_id):
+        """保留真实回收站标记。仅当前请求共享，退出时仍按原字节复核索引。"""
+        if study_id != self.study_id or current_evidence(self.kernel.settings.data_root) is not self.evidence:
+            return super()._manifest(study_id)
+        if self.real_manifest is None:
+            self.real_manifest = super()._manifest(study_id)
+        return SnapshotFlight._clone(self.real_manifest)
 
     def _snapshot(self,study_id):
         """调用原快照一次；各个原视图方法取得独立容器，不重写状态规则。"""

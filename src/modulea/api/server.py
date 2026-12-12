@@ -1131,8 +1131,13 @@ class App:
 
     def get_a03_input_review(self, req, study_id):
         from ..core.a03_input_review import current
-        workflow = self.kernel.workflow()
-        preview = current(workflow, workflow.load(study_id))
+        workflow = self.kernel.read_workflow()
+
+        def load_preview():
+            from ..core.read_evidence import read_call
+            return read_call(current, workflow, workflow.load(study_id))
+
+        preview = self._json_read(study_id, load_preview)
         return {'preview': {key:preview[key] for key in ('token','issues','purpose','available_targets')}
                 if preview else None}
 
@@ -1381,7 +1386,7 @@ class App:
 
     def get_a01_pending_inputs(self, req, study_id):
         from .a01_pending_inputs import pending
-        return pending(self, study_id)
+        return self._json_read(study_id, pending, self, study_id)
 
     def post_a01_blood_evidence(self, req, study_id):
         from .a01_pending_inputs import upload

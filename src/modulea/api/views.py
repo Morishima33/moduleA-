@@ -15,6 +15,7 @@ from contracts import fingerprint, require
 from ..core import modules as registry
 from ..core.component_identity_evidence import supports_run as supports_component_identity_tools
 from ..core.read_archive import SnapshotFlight
+from ..core.read_evidence import read_call
 from ..core.study_creation import PROJECT_FOLDERS
 from ..core.source_catalog import source_intro
 from ..core.disease_scope import context as scope_context
@@ -358,7 +359,7 @@ class Views:
                       for m in registry.ORDER if states[m]["code"] in ("review", "hold", "returned", "waiting", "failed")],
             "active_tasks": self.tasks.list(study_id, active_only=True),
             "storage": {"directory": str(workflow.location(study_id)), "folders": [dict(row) for row in PROJECT_FOLDERS]},
-            "management": {"expected_action_id": self._last_action(self.kernel.read_workflow(), study_id, manifest)},
+            "management": {"expected_action_id": read_call(self._last_action, workflow, study_id, manifest)},
         }
 
     def _last_action(self, workflow, study_id: str, manifest: dict) -> str | None:

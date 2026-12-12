@@ -160,6 +160,11 @@ class ReadResultMixin:
         original = super().location
         return evidence.location(original, study_id) if evidence is not None else original(study_id)
 
+    def _analysis_plan_records(self, manifest):
+        """只读 HTTP 在返回前再次核对用于推导当前操作的方案原件。"""
+        from .read_evidence import read_call
+        return read_call(super()._analysis_plan_records, manifest)
+
     def _active(self, manifest, run_id):
         """只读显式范围按原super方法字节分派，状态规则与普通路径保持。"""
         from .read_evidence import read_call

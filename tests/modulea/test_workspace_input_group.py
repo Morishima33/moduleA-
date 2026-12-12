@@ -50,9 +50,11 @@ class WorkspaceInputGroupTests(TestCase):
             snapshots.append(study_id)
             return original_snapshot(views, study_id)
 
-        with patch.object(Views, '_snapshot', snapshot):
+        with patch.object(Views, '_snapshot', snapshot), patch.object(
+                Views, '_manifest', autospec=True, side_effect=Views._manifest) as manifest:
             group = self.read('module_id=A03&input_group=1')
         self.assertEqual(snapshots, [self.study_id])
+        self.assertEqual(manifest.call_count, 1)
         self.assertEqual(group['study'], originals['A03']['study'])
         self.assertEqual(group['module'], originals['A03']['module'])
         self.assertEqual(set(group['input_modules']), set(originals))

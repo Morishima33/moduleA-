@@ -12,7 +12,7 @@ from contracts import ContractError, require
 from . import read_evidence as original
 from .bounded_evidence import BoundedEvidence
 from .checkpoint_json_read import CheckpointReadEvidence
-from . import plan_reports_v3
+from . import plan_reports_v3, system_pipeline
 from .rescue_result_read import load_rescue_result, bound_batch
 
 VERSION='ModuleA.http_bounded_read.1'
@@ -61,7 +61,17 @@ class HttpReadEvidence(CheckpointReadEvidence):
     def _allowed_functions(self):
         """共享只读加载器也加入本请求代理，保持原件首尾SHA，不扩冻结worker白名单。"""
         from .rescue_presentations import _context
+        from ..api.system_pipeline import _status
+        from ..api.current_pipeline import next_step
+        from .analysis_plans import AnalysisPlanWorkflow
+        from . import system_execution
+        from ..api.views import Views
+        from .a03_input_review import current, snapshot
         functions=super()._allowed_functions()
+        functions.update((_status, next_step, current, snapshot, Views._last_action,
+                          AnalysisPlanWorkflow._analysis_plan_records, system_execution.info,
+                          system_pipeline.info, system_pipeline.read_record,
+                          system_pipeline.required_inputs, system_pipeline.batch_for))
         functions.update((load_rescue_result, bound_batch, _context, plan_reports_v3.is_active,
                           plan_reports_v3.checked_inputs_archive, plan_reports_v3.binding,
                           plan_reports_v3.scientific_binding))
@@ -69,7 +79,7 @@ class HttpReadEvidence(CheckpointReadEvidence):
 
     def _value(self, value):
         """让已绑定的 Workflow 进入同请求 A07 核验，原模块保持原样。"""
-        if isinstance(value, ModuleType) and value is plan_reports_v3:
+        if isinstance(value, ModuleType) and (value is plan_reports_v3 or value is system_pipeline):
             if value not in self.modules:
                 self.modules[value] = original._BoundModule(value, self)
             return self.modules[value]

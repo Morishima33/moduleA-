@@ -1,5 +1,6 @@
+// 上传或追溯本批已登记的入血成分证据。
 import { Alert, Button, Table } from 'antd';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, errorText } from '../api/client';
 import { useApp } from '../lib/appContext';
 import type { BloodComponentEvidence as Evidence } from '../api/types';
@@ -7,9 +8,11 @@ import type { BloodComponentEvidence as Evidence } from '../api/types';
 /** 当前研究可上传证据，历史结果仍显示自己的已登记清单。 */
 export default function BloodComponentEvidence({ evidence, studyId, runId }: { evidence?: Evidence; studyId?: string; runId?: string }) {
   const app = useApp();
+  const fileInput = useRef<HTMLInputElement>(null);
   const [input, setInput] = useState<File>();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ message: string; error: boolean }>();
+  /** 每次上传结束后清空原生输入，下一次可以重新选择同一文件。 */
   async function upload() {
     if (!input || !studyId || !runId) return;
     const body = new FormData();
@@ -19,16 +22,20 @@ export default function BloodComponentEvidence({ evidence, studyId, runId }: { e
     try {
       const result = await api.uploadA01BloodEvidence(studyId, body);
       setStatus({message: result.message_zh, error: false});
-      setInput(undefined); app.bumpRefresh();
+      app.bumpRefresh();
     } catch (error) { setStatus({message: errorText(error), error: true}); }
-    finally { setBusy(false); }
+    finally {
+      if (fileInput.current) fileInput.current.value = '';
+      setInput(undefined);
+      setBusy(false);
+    }
   }
   return <section className="card" id="blood-component-evidence">
     <h2 style={{ marginTop: 0 }}>入血成分证据</h2>
         {studyId && runId && <details>
       <summary>上传入血成分表</summary>
       <p>Excel 第一行填「入血成分」「文献来源」。可选填「来源库」「来源编号」「PubChem CID」供核对。</p>
-      <input aria-label="入血成分 Excel" type="file" accept=".xlsx" disabled={busy} onChange={e => setInput(e.target.files?.[0])} />
+      <input ref={fileInput} aria-label="入血成分 Excel" type="file" accept=".xlsx" disabled={busy} onChange={e => setInput(e.target.files?.[0])} />
       <Button disabled={!input} loading={busy} onClick={() => void upload()}>上传证据</Button>
       {status && <Alert showIcon type={status.error ? 'error' : 'success'} message={status.message} />}
     </details>}

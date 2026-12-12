@@ -135,7 +135,7 @@ export const api = {
   uploadA01BloodEvidence: (sid: string, body: FormData) =>
     request<{ revision_id: string; message_zh: string }>('POST', `/studies/${sid}/modules/A01/actions/blood-evidence`, body),
   excludeA01Pending: (sid: string, body: {expected_a01:string; expected_result_sha256:string; issue_keys:string[]; note:string; confirmed:true}) =>
-    request<{ run_id: string; message_zh: string }>('POST', `/studies/${sid}/modules/A01/actions/exclude-pending`, body),
+    request<{ task: Task; message_zh: string }>('POST', `/studies/${sid}/modules/A01/actions/exclude-pending`, body),
   workspaceInputGroup: (sid: string, moduleId: 'A01' | 'A02' | 'A03') =>
     request<import('./types').WorkspaceInputGroupView>('GET', `/studies/${sid}/workspace?module_id=${moduleId}&input_group=1`),
 

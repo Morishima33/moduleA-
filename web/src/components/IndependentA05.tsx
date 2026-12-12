@@ -42,8 +42,10 @@ export interface IndependentA05Result {
   task_id: string;
   input: {filename?: string; sheet?: string; input_count: number; mapped_count: number; duplicate_count: number; issue_count: number};
   groups: GroupSummary[];
-  kegg: {original: number; retained: number; excluded: number; unresolved: number};
+  kegg: {original: number; retained: number; excluded: number; unresolved: number; unresolved_ids?: string[]};
   pending_translations: string[];
+  pending_translation_terms?: {id: string; english: string; group: string}[];
+  kegg_full_report?: boolean;
   files: {key: string; name: string; bytes: number; download_url: string}[];
 }
 
@@ -64,6 +66,8 @@ const columns = [
 
 /** 摘要保留原显著数量，KEGG 报告范围使用服务端记录。 */
 function Results({value}: {value: IndependentA05Result}) {
+  const unresolved = value.kegg.unresolved_ids ?? [];
+  const missing = value.pending_translation_terms;
   return <div className="stack">
     <p>
       {value.input.filename ? `${value.input.filename} · ${value.input.sheet}` : '粘贴的基因列表'}，
@@ -73,9 +77,18 @@ function Results({value}: {value: IndependentA05Result}) {
     <Table size="small" rowKey="group" dataSource={value.groups} columns={columns} pagination={false} scroll={{x:435}} />
     <p>KEGG 原显著 {value.kegg.original} 条。报告保留 {value.kegg.retained} 条，
       排除人类疾病分类 {value.kegg.excluded} 条，分类待核 {value.kegg.unresolved} 条。
+      {value.kegg_full_report && ' 工作簿的「KEGG 显著性全表」列有原 P 值、BH 校正 P 值及报告范围判定。'}
     </p>
-    {!!value.pending_translations.length && <Alert type="info" showIcon
-      message={`中文图有 ${value.pending_translations.length} 个待核译条目，图中列出原英文名。`} />}
+    {unresolved.length > 0 && <details>
+      <summary>查看 KEGG 分类待核编号（{unresolved.length}）</summary>
+      <ul>{unresolved.map(id => <li key={id}>{id}</li>)}</ul>
+    </details>}
+    {value.pending_translations.length > 0 && <details>
+      <summary>查看中文图待核译条目（{value.pending_translations.length}）</summary>
+      <ul>{missing?.length
+        ? missing.map(term => <li key={`${term.group}-${term.id}`}>{term.id} · {term.english}</li>)
+        : value.pending_translations.map(id => <li key={id}>{id}</li>)}</ul>
+    </details>}
     <Space wrap>{value.files.map(file => <Button key={file.key} href={file.download_url}>{fileLabels[file.key] || file.name}</Button>)}</Space>
   </div>;
 }

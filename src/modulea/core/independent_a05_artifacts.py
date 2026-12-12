@@ -12,8 +12,8 @@ GROUPS = {
 }
 
 
-def write_report(path, result, reports, input_audit):
-    """导出可筛选工作簿，KEGG 报告只列已确认保留的条目。"""
+def write_report(path, result, reports, input_audit, significant_kegg):
+    """生成可筛选工作簿，汇报用表与完整显著性核对表单独列出。"""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -82,6 +82,17 @@ def write_report(path, result, reports, input_audit):
                         row['classification']['source']) for record, row in zip(records, rows)]
             widths += [31, 44]
         add_sheet('KEGG 报告' if group == 'KEGG' else f'GO {group}', headings, records, widths)
+    decisions = {'retain': '报告保留', 'exclude': '报告排除', 'unclassified': '分类待核（暂不展示）'}
+    records = []
+    for rank, row in enumerate(significant_kegg, 1):
+        classification = row['classification']
+        categories = sorted({item['category'] for item in classification.get('classes', [])})
+        records.append((rank, row['ID'], row['english'], row['description_zh'] or '中文待核译',
+                        row['pvalue'], row['p.adjust'], ' / '.join(categories) or '未找到分类',
+                        decisions[classification['decision']], classification['reason'], classification['source']))
+    add_sheet('KEGG 显著性全表', ('原显著序位', '编号', '原英文名', '中文名', '原始 P 值', 'BH 校正 P 值',
+                              '官方分类', '报告范围', '判定原因', '分类来源'),
+              records, (14, 16, 60, 35, 18, 18, 40, 24, 44, 52))
     labels = {'matched': '已纳入', 'duplicate': '重复', 'unmapped': '未映射',
               'ambiguous_or_conflicting': '身份歧义或冲突', 'missing_entrez': '缺少 Entrez'}
     add_sheet('输入核对', ('原行', '输入', 'HGNC 核对列', '核对结果', 'HGNC 编号', '基因符号', 'Entrez',

@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from contracts import ContractError
 from modulea.core import independent_a05 as model
@@ -64,6 +65,37 @@ class IndependentA05Test(unittest.TestCase):
         self.assertEqual([row['status'] for row in evidence], ['matched', 'duplicate', 'matched', 'unmapped', 'unmapped'])
         self.assertEqual([row['line'] for row in evidence], [1, 1, 2, 2, 3])
 
+    @unittest.skipUnless(find_spec('openpyxl'), '需要本机科学解释器的 openpyxl')
+    def test_excel_reads_distant_columns_once_and_preserves_sparse_row_numbers(self):
+        from openpyxl import Workbook
+        from openpyxl.worksheet._reader import WorkSheetParser
+
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet['XFD3'] = 'HGNC:1'
+        sheet['A8'] = 'GENEB'
+        sheet['B8'] = '=A8'
+        sheet['XFD8'] = '=B8'
+        stream = io.BytesIO()
+        workbook.save(stream)
+        raw = stream.getvalue()
+        parsed = []
+        original = WorkSheetParser.parse
+
+        def counted(parser):
+            parsed.append(parser)
+            return original(parser)
+
+        body = dict(sheet='Sheet', gene_column='A', id_column='XFD', header_row=1)
+        with patch.object(WorkSheetParser, 'parse', counted), patch.object(model, 'workbook_sheets') as sheets:
+            rows = model.read_excel(raw, body, uploaded_sheets=['Sheet'])
+            sheets.assert_not_called()
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(rows[0], (3, '', 'HGNC:1', ''))
+        self.assertEqual(rows[1][:3], (8, 'GENEB', '=B8'))
+        self.assertIn('公式', rows[1][3])
+        self.assertEqual(model.read_excel(raw, dict(body, id_column='')), [(8, 'GENEB', '', '')])
+
     def test_kegg_filter_after_bh_preserves_raw_statistics_and_ranks(self):
         rows = [
             {'ID': 'hsa00001', 'Description': 'Disease', 'p.adjust': .001},
@@ -83,6 +115,41 @@ class IndependentA05Test(unittest.TestCase):
                           report['KEGG'][0]['p.adjust'], report['KEGG'][0]['description_zh']), (1, 3, .003, '机制'))
         self.assertEqual((kegg['original'], kegg['excluded'], kegg['retained'], kegg['unresolved']), (3, 1, 1, 1))
         self.assertEqual(decisions['hsa00001']['decision'], 'exclude')
+
+    @unittest.skipUnless(find_spec('openpyxl'), '需要本机科学解释器的 openpyxl')
+    def test_excel_contains_all_original_significant_kegg_decisions(self):
+        from openpyxl import load_workbook
+        from modulea.core.independent_a05_artifacts import write_report
+
+        raw = [
+            {'ID': 'hsa00001', 'Description': 'Disease', 'pvalue': .0001, 'p.adjust': .001,
+             'Count': 3, 'GeneRatio': '3/7', 'BgRatio': '3/50', 'qvalue': .001, 'gene_symbols': 'A/B/C', 'geneID': '1/2/3'},
+            {'ID': 'hsa00002', 'Description': 'Unknown', 'pvalue': .0002, 'p.adjust': .002},
+            {'ID': 'hsa00003', 'Description': 'Pathway', 'pvalue': .0003, 'p.adjust': .003},
+        ]
+        tables = {g.lower() + '_significant': raw if g == 'KEGG' else [] for g in model.GROUPS}
+        catalog = {'source_url': 'fixture', 'snapshot_date': '2026-12-12',
+                   'pathways': {'00001': [{'category': 'Cellular Processes'}],
+                                '00003': [{'category': 'Human Diseases'}]}}
+        reports, kegg, annotations = model.report_selection(tables, catalog, {})
+        rows = [dict(model.translate(row, {}), english=model.english(row), classification=annotations[row['ID']])
+                for row in raw]
+        result = dict(kegg=kegg, groups=[], pending_translations=['hsa00001'],
+                      input=dict(input_count=1, mapped_count=1, duplicate_count=0, issue_count=0))
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'output.xlsx'
+            write_report(path, result, reports, [], rows)
+            workbook = load_workbook(path, read_only=True)
+            try:
+                records = list(workbook['KEGG 显著性全表'].values)[1:]
+                display_ids = [row[2] for row in list(workbook['KEGG 报告'].values)[1:]]
+            finally:
+                workbook.close()
+        self.assertEqual(display_ids, ['hsa00001'])
+        self.assertEqual([row[1] for row in records], [row['ID'] for row in raw])
+        self.assertEqual([row[4:6] for row in records], [(r['pvalue'], r['p.adjust']) for r in raw])
+        self.assertEqual([row[7] for row in records], ['报告保留', '分类待核（暂不展示）', '报告排除'])
+        self.assertIn('Human Diseases', records[2][8])
 
     @unittest.skipUnless(find_spec('scipy') and find_spec('numpy'), '需要本机科学解释器的 SciPy')
     def test_independent_validation_rejects_modified_bh_and_missing_skipped_term(self):

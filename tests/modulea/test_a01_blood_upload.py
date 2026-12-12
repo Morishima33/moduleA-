@@ -31,6 +31,17 @@ class BloodUploadTests(TestCase):
         self.assertEqual(rows[0]['pubchem_cids'], [])
         self.assertEqual(rows[1]['pubchem_cids'], ['345'])
 
+    def test_inflated_dimension_is_ignored_but_extra_records_are_rejected(self):
+        from zipfile import ZipFile
+        raw = self.workbook([['入血成分', '文献来源'], ['A', 'B']])
+        target = BytesIO()
+        with ZipFile(BytesIO(raw)) as source, ZipFile(target, 'w') as output:
+            for name in source.namelist():
+                output.writestr(name, source.read(name).replace(b'A1:B2"', b'A1:B1048576"'))
+        self.assertEqual(parse_blood_workbook(target.getvalue(), {})[0]['name'], 'A')
+        with self.assertRaises(ContractError):
+            parse_blood_workbook(self.workbook([['入血成分', '文献来源']] + [['A', 'B']] * 2001), {})
+
     def test_missing_columns_rejected(self):
         with self.assertRaises(ContractError):
             parse_blood_workbook(self.workbook([['无关字段'], ['xxx']]), {})

@@ -9,9 +9,8 @@ from ..core.a01_upload import keep_archived_entries, parse_blood_workbook
 from .errors import ApiError, not_found
 
 
-def _current(app, study_id):
+def _current(workflow, study_id):
     """读取当前结果的绑定，公开接口不接受来自客户端的文件路径。"""
-    workflow = app.kernel.workflow()
     manifest = workflow.load(study_id)
     run_id = manifest['current'].get('A01')
     if run_id is None:
@@ -25,17 +24,24 @@ def _current(app, study_id):
 
 def pending(app, study_id):
     """只投影当前 A01 已登记的问题及原因。"""
-    _, manifest, run, result = _current(app, study_id)
+    return _pending(app, app.kernel.read_workflow(), study_id)
+
+
+def _pending(app, workflow, study_id):
+    """将待核与已处理记录各取一次，写请求独立核对原归档。"""
+    _, manifest, run, result = _current(workflow, study_id)
     summary = result['summary']
     rows = result['tables'].get('identity_decisions', [])
-    pending_rows = [row for row in rows if row.get('decision') == '待核验']
+    pending_rows, decisions = [], []
+    for row in rows:
+        (pending_rows if row.get('decision') == '待核验' else decisions).append(row)
     enabled = (not manifest.get('trashed') and not app.tasks.active_for(study_id)
                and run['config'].get('version') == PUBLICATION
                and summary.get('analysis_purpose') == 'formal_research'
                and summary.get('完整性待核项数') == 0
                and bool(pending_rows) and len(pending_rows) == len(rows))
     return {'expected_a01': run['run_id'], 'expected_result_sha256': manifest['runs'][run['run_id']]['result_file']['sha256'],
-            'can_exclude': bool(enabled), 'pending': pending_rows, 'decisions': [row for row in rows if row not in pending_rows]}
+            'can_exclude': bool(enabled), 'pending': pending_rows, 'decisions': decisions}
 
 
 def upload(app, req, study_id):
@@ -44,7 +50,7 @@ def upload(app, req, study_id):
     require(set(fields) == {'expected_a01'} and set(files) == {'upload'}, '请选择用于当前 A01 的一份 Excel')
     source = files['upload']
     require(source['name'].lower().endswith('.xlsx'), '请选择 .xlsx 格式的入血成分表')
-    workflow, manifest, run, result = _current(app, study_id)
+    workflow, manifest, run, result = _current(app.kernel.workflow(), study_id)
     rid = run['run_id']
     if fields['expected_a01'] != rid:
         raise ApiError(409, 'STALE_VERSION', 'A01 已更新，请刷新后重新选择文件')
@@ -70,12 +76,18 @@ def upload(app, req, study_id):
 
 
 def exclude_pending(app, req, study_id):
-    """复用已核验的正式整批排除协议，不由客户端指定任何可放宽规则。"""
+    """校对当前清单，交给科学进程再从实际原件重建并发布。"""
     body = req.json()
-    info = pending(app, study_id)
+    decision = a01_formal_exclusions.validate_request(body)
+    info = _pending(app, app.kernel.workflow(), study_id)
     if any(body.get(key) != info[key] for key in ('expected_a01', 'expected_result_sha256')):
         raise ApiError(409, 'STALE_VERSION', '当前 A01 已变更，请重新加载待核记录')
     if not info['can_exclude']:
         raise ApiError(409, 'GATE_BLOCKED', '当前无法保存整批排除，请检查待核记录和后台任务')
-    result = a01_formal_exclusions.publish(app.kernel.workflow(), study_id, body)
-    return {'run_id': result['run_id'], 'message_zh': '已保存本批排除决定，可在 A01 和 A03 查看'}
+    require(decision['issue_keys'] == sorted(row['issue_key'] for row in info['pending'])
+            and len(set(decision['issue_keys'])) == len(decision['issue_keys']),
+            '排除清单必须与本批待核关系逐项一致')
+    task, created = app.tasks.submit(study_id, 'a01_formal_exclusions', '', body)
+    if not created:
+        raise ApiError(409, 'GATE_BLOCKED', '请等待当前后台任务结束')
+    return {'task': task, 'message_zh': app._task_message(task)}, 202

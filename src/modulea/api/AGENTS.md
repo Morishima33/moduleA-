@@ -1041,7 +1041,7 @@ GET `/api/v1/studies/{sid}/runs/{rid}/foundation/pairs/{number}/top1.pdbqt`及�
 
 - GET `/studies/{sid}/modules/A01/pending-inputs` 返回当前 A01 运行、结果指纹、待核明细和明确排除能力，历史链接仍按原只读协议。只在用户展开后调用。原身份向导和补查入口继续可用。
 - POST `/studies/{sid}/modules/A01/actions/blood-evidence` 接收 multipart `expected_a01` 与一个 `upload` .xlsx（4 MiB）。同原件指纹复用证据，缺少可核身份时列为待核。只追加证据，不更改三库标准化结果。
-- POST `/studies/{sid}/modules/A01/actions/exclude-pending` 接收 `expected_a01`、`expected_result_sha256`、完整的 `issue_keys`、`note`、`confirmed:true`。复用正式整批排除协议，工作流核对原件和版本后另存正式决定。
+- POST `/studies/{sid}/modules/A01/actions/exclude-pending` 接收 `expected_a01`、`expected_result_sha256`、完整的 `issue_keys`、`note`、`confirmed:true`。接口核对当前批次及清单后，提交 `a01_formal_exclusions` 后台任务，返回 202 与 `{task,message_zh}`。旧批次或已有活动任务返回 409。科学 worker 重新核对原件、版本及人工暂停状态后另存正式决定。任务成功后，A01 和 A03 通过同一 GET 回读本批记录。此任务不签署 A01 整体复核。
 
 ### A02 疾病范围 AI 建议
 
