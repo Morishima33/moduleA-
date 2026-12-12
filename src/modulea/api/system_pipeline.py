@@ -2,13 +2,23 @@
 from contracts import ContractError,require
 from storage import read_json,verified_file
 from ..core import system_execution,system_pipeline
+from ..core.read_evidence import current_evidence
 from .errors import ApiError,from_contract
 
 
 def info(app,req,sid):
-    """只读已有批次与流水；不联网计算、不自动重试或替用户确认。"""
+    """已有批次和流水共用本次读取证据，发出响应前逐件复核。"""
+    return app._json_read(sid, _status, app, sid)
+
+
+def _status(app, sid):
+    """保持原资格、批次和研究状态判断，复用同一请求的来源文件校验。"""
     from .current_pipeline import next_step
     w=app.kernel.workflow();active=app.tasks.active_for(sid)
+    evidence = current_evidence(w.root)
+    if evidence is not None and evidence.study_id == sid:
+        # 只给这个 GET 创建的实例接入已有首尾 SHA；原 Workflow.result 仍走完整核验。
+        w.verify_archives = evidence.verify_all
     with w.handoff_read_cache():
         candidate=next_step(w,sid,app.settings,active)
         if candidate:

@@ -575,6 +575,20 @@ HANDLERS["a04_plan_selection"] = run_a04_plan_selection
 HANDLERS["a01_plan_acquire"] = run_a01_plan
 HANDLERS["a01_plan_publish"] = run_a01_plan
 HANDLERS["a05_plan_enrichment"] = run_a05_plan
+
+
+def run_independent_a05(settings, task, manager):
+    """从固定上传输入运行传统 A05，只保存独立结果和附件。"""
+    from ..core.independent_a05 import execute
+
+    def progress(text, done):
+        manager.update(task["task_id"], progress={"step_zh": text, "done": done, "total": 4})
+
+    result = execute(settings, task["study_id"], task["task_id"], json.loads(task["payload"]), progress)
+    return f"独立 A05 已完成，共映射 {result['input']['mapped_count']} 个基因。"
+
+
+HANDLERS["a05_independent"] = run_independent_a05
 HANDLERS['plan_stage'] = run_plan_stage
 HANDLERS['a03_plan_selection'] = run_plan_compounds
 HANDLERS["a06_plan_input"] = run_a06_plan_input

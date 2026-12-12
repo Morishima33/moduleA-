@@ -5,7 +5,7 @@ from pathlib import Path
 from contracts import ContractError, fingerprint, require
 from storage import file_record, new_id, read_json, verified_file, write_json, write_lock
 from workflow import Workflow
-from . import system_execution
+from . import a01_formal_exclusions, system_execution
 
 PREVIEWS = 'analysis_plan_a03_input_previews'
 DECISIONS = 'analysis_plan_a03_input_decisions'
@@ -35,31 +35,52 @@ def snapshot(w, m):
             'runs': {k:m['runs'][rid] for k,rid in current.items()}}
 
 
+def _matches_batch(batch, bound, a02, batch_ref, formal_exclusion):
+    """定位原 A02 独立批次，或正式排除后的同方案原五库批次。"""
+    from disease import CONFIG as CANDIDATE_CONFIG
+    from science_modules.a02.system_normalization_collection import PARALLEL_VERSION
+
+    if batch['request']['expected_plan_id'] != bound['plan_id']:
+        return False
+    original = batch['initial_binding']['current'].get('A02') == a02['run_id']
+    if batch.get('foundation_stage') == 'A02':
+        return a02.get('batch_file') == batch_ref if a02['config']['version'] == PARALLEL_VERSION else original
+    return bool(formal_exclusion and batch.get('foundation_stage') is None and original
+                and a02['config'] == CANDIDATE_CONFIG and not batch.get('disease_source_protocol')
+                and not batch.get('identity_exception_file'))
+
+
 def calculate(w, m, bound, batch_ref):
+    """从已归档来源复算两侧清单，正式排除结果须经原凭证完整核验。"""
     from science_modules.a01 import system_source_binding
     from science_modules.a02 import system_normalization_collection
+    from . import system_execution_science
 
     sid = m['study_id']
     home = w.location(sid)
     a01 = w.run(m, bound['current']['A01'])
-    require(a01['config']['version'] == system_source_binding.PUBLICATION and
+    a01_version = a01['config']['version']
+    formal_exclusion = a01_version == a01_formal_exclusions.VERSION
+    require((a01_version == system_source_binding.PUBLICATION or formal_exclusion) and
             a01['inputs']['analysis_plan_id'] == bound['plan_id'] and w.active(m, a01['run_id']),
             'A01 未形成当前方案有效三库结果')
     batch, plan = system_execution.require_batch(w, m, batch_ref)
     a02 = w.run(m, bound['current']['A02'])
     normalized = a02['config']['version'] == system_normalization_collection.PARALLEL_VERSION
-    require(batch.get('foundation_stage') == 'A02' and
-            (a02.get('batch_file') == batch_ref if normalized else
-             batch['initial_binding']['current']['A02'] == bound['current']['A02']) and
+    require(_matches_batch(batch, bound, a02, batch_ref, formal_exclusion) and
             plan['plan_id'] == bound['plan_id'] and batch['mapping'] == a01['inputs']['mapping'],
             '疾病原件批次、方案或两侧映射证据不一致')
 
     def formula():
         inputs = a01['inputs']
         result = w.result(m, a01['run_id'])
-        values = system_source_binding.facts(home, inputs)
-        require(fingerprint(values) == fingerprint((result['summary'], result['tables'], result['anomalies'])),
-                'A01 与原件重建不一致')
+        archived = (result['summary'], result['tables'], result['anomalies'])
+        if formal_exclusion:
+            a01_formal_exclusions.validator(w.root, None)(a01, *archived, result['outcome'])
+            values = archived
+        else:
+            values = system_source_binding.facts(home, inputs)
+            require(fingerprint(values) == fingerprint(archived), 'A01 与原件重建不一致')
         require(not values[0]['完整性待核项数'], '请先补齐 A01 三库完整性证据')
         return inputs, values, result['sources']
 
@@ -70,7 +91,7 @@ def calculate(w, m, bound, batch_ref):
             values = system_normalization_collection.facts(
                 home, a02['inputs'], system_normalization_collection.PARALLEL_VERSION, review_preview=True)
             return a02['inputs'], values, result['sources']
-        inputs, _, summary, tables, anomalies, sources = system_normalization_collection.compute(
+        inputs, _, summary, tables, anomalies, sources = system_execution_science.a02(
             w, m, batch, plan, batch_ref, review_preview=True)
         return inputs, (summary, tables, anomalies), sources
 
@@ -81,7 +102,8 @@ def calculate(w, m, bound, batch_ref):
 
 def evidence(calculated):
     one, two = calculated['A01'][1], calculated['A02'][1]
-    return {'A01':one[1]['identity_decisions'], 'A02':two[1]['identity_issues'],
+    return {'A01': [r for r in one[1]['identity_decisions'] if r.get('decision') != '本批排除'],
+            'A02':two[1]['identity_issues'],
             'scope': [r for r in two[1]['scope_system_decisions'] if r['action'] == 'deferred']}
 
 
@@ -106,12 +128,12 @@ def prepare(w, sid):
     if current(w, m):
         return True
     home = w.location(sid)
+    a01 = w.run(m, bound['current']['A01'])
     disease_run = w.run(m, bound['current']['A02'])
     for ref in reversed(m.get(system_execution.BATCHES, [])):
         row = read_json(verified_file(home, ref))
-        if (row.get('foundation_stage') == 'A02' and row['request']['expected_plan_id'] == bound['plan_id'] and
-                (row['initial_binding']['current'].get('A02') == bound['current']['A02'] or
-                 disease_run.get('batch_file') == ref)):
+        if (_matches_batch(row, bound, disease_run, ref, a01['config']['version'] == a01_formal_exclusions.VERSION)
+                and row['mapping'] == a01['inputs'].get('mapping')):
             break
     else:
         return False
@@ -125,6 +147,8 @@ def prepare(w, sid):
     with write_lock(w.root):
         latest = w.load(sid)
         require(snapshot(w, latest) == bound, '生成清单期间输入已改变')
+        if current(w, latest):
+            return True
         path = home / 'decisions' / 'a03_input_reviews' / (new_id('inputpreview') + '.json')
         write_json(path, value)
         latest.setdefault(PREVIEWS, []).append(file_record(home, path, 'a03_input_review_preview'))

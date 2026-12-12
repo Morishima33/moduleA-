@@ -1,10 +1,21 @@
 // 输入数量溯源：区分成分、关系记录与基因，并解释本运行实际采用的范围及来源。
 import {Alert, Button, Collapse, Descriptions, Space} from 'antd';
+import {lazy, Suspense} from 'react';
 import type {ModuleView} from '../api/types';
 import {hrefFor} from '../lib/route';
+import {useApp} from '../lib/appContext';
+const SystemDiseaseSourcesPanel = lazy(() => import('./SystemDiseaseSourcesPanel'));
 
 /** 只展示后端归档事实，入口只定位或切页，不修改来源和范围。 */
-export default function InputAudit({studyId, moduleId, info, archived = false}: {studyId: string; moduleId: string; info: NonNullable<ModuleView['input_audit']>; archived?: boolean}) {
+export default function InputAudit({studyId, moduleId, info, archived = false, readOnly = false, candidateSummary}: {
+  studyId: string;
+  moduleId: string;
+  info: NonNullable<ModuleView['input_audit']>;
+  archived?: boolean;
+  readOnly?: boolean;
+  candidateSummary?: {count: number; breakdown: string};
+}) {
+  const app = useApp();
   const f = info.formula, d = info.disease;
   /** 本页直接定位已有输入区，跨模块进入同一研究的当前版本。 */
   function inspect(target: string) {
@@ -21,9 +32,10 @@ export default function InputAudit({studyId, moduleId, info, archived = false}: 
   }
   const details = <>
     {f && <Descriptions size="small" column={{xs: 1, sm: 2}} items={[
-      {key: 'compounds', label: f.component_label_zh, children: f.component_count ?? '未记录'},
+      {key: 'compounds', label: f.component_label_zh, children: candidateSummary
+        ? `${candidateSummary.count}（${candidateSummary.breakdown}）` : f.component_count ?? '未记录'},
       {key: 'genes', label: '方剂标准化靶点基因', children: f.target_count ?? '尚未标准化'},
-      {key: 'sources', label: '当前实际成分来源', children: f.sources.join('、')},
+      {key: 'sources', label: '当前实际成分来源', children: (candidateSummary ? [...f.sources, '入血成分证据'] : f.sources).join('、')},
       {key: 'relations', label: '标准化成分—基因关系', children: f.relationship_count ?? '未记录'},
     ]}/>}
     {f && <p className="small muted" style={{margin: 0}}>成分数、成分—基因关系条数、不同基因数是三个口径；同一基因可对应多个成分或药味，不能相加当作独立基因数。</p>}
@@ -39,6 +51,8 @@ export default function InputAudit({studyId, moduleId, info, archived = false}: 
   </>;
   return <section className="card stack" id="module-input-audit" aria-label="输入来源与数量核对">
     <h2 style={{margin: 0}}>{archived ? '输入已更新，旧交集待重算' : '输入来源与数量核对'}</h2>
+    {moduleId === 'A02' && !readOnly && app.session?.capabilities.system_disease_acquisition &&
+      <Suspense fallback={null}><SystemDiseaseSourcesPanel key={studyId} studyId={studyId} inline /></Suspense>}
     {info.checks.filter(check => check.kind === 'input_update').map(checkView)}
     {archived ? <Collapse items={[{key: 'old-input-audit', label: '查看旧 A03 的输入与数量（不代表新版）', children: <div className="stack">{details}</div>}]}/> : details}
   </section>;

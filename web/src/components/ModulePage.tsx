@@ -18,6 +18,7 @@ import DockingPreparation from './DockingPreparation';
 import DockingCoverage from './DockingCoverage';
 import DockingTrial from './DockingTrial';
 import AutomaticDocking from './AutomaticDocking';
+import { FormulaAutomaticStart } from './AutomaticStart';
 import DockingArtifacts from './DockingArtifacts';
 import TrialPreparation from './TrialPreparation';
 import { FlowChain, FocusSection, KnowSection, KpiGrid } from './ModuleSections';
@@ -43,6 +44,10 @@ import ReviewablePreparation from './ReviewablePreparation';
 import PlanScoring from './PlanScoring';
 import CreationPlan from './CreationPlan';
 import PlanA01 from './PlanA01';
+import BloodComponentEvidence from './BloodComponentEvidence';
+import A01PendingInputs from './A01PendingInputs';
+import SupplementalTargets from './SupplementalTargets';
+import IndependentA05 from './IndependentA05';
 import ComponentIdentityEvidence from './ComponentIdentityEvidence';
 import ComponentIdentityProbes from './ComponentIdentityProbes';
 import PlanA05, { PlanA05Results } from './PlanA05';
@@ -72,8 +77,8 @@ const stIsStale = (view:ModuleView) => view.state.code === 'stale';
 const BOXED = new Set(['idle', 'ready', 'running', 'incomplete', 'failed', 'waiting', 'empty', 'stale', 'unavailable']);
 
 /** 模块页 */
-export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }: {
-  studyId: string; view: ModuleView; reviewSlot?: ReactNode; downstreamSlot?: ReactNode;
+export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, intersectionViews }: {
+  studyId: string; view: ModuleView; reviewSlot?: ReactNode; downstreamSlot?: ReactNode; intersectionViews?: ModuleView[];
 }) {
   const [keggPending, setKeggPending] = useState(false); // 本地未保存勾选只控制旧图可见性。
   const [scopeDirty, setScopeDirty] = useState(false); // 仅阻止使用未保存的本页范围继续核查。
@@ -91,6 +96,18 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
   const oldSelection = !view.historical && ((m.module_id === 'A03_SELECT' && !(view.plan_compounds?.current||view.compound_selection?.previous_active)) || (['A06', 'A06_PREP'].includes(m.module_id) && !!view.docking_review && !view.docking_review.matrix?.ready && stIsStale(view)));
   const st = view.state; // 状态
   const sp = view.special || {}; // 专属数据
+  const bloodCandidates = m.module_id === 'A01' ? view.blood_component_evidence?.added_count : undefined;
+  const databaseCandidates = view.input_audit?.formula?.component_count;
+  const candidateSummary = bloodCandidates && typeof databaseCandidates === 'number'
+    ? { count: databaseCandidates + bloodCandidates, breakdown: `三库 ${databaseCandidates} ＋ 入血 ${bloodCandidates}` }
+    : undefined;
+  const kpis = candidateSummary ? view.kpis.map(kpi => kpi.label_zh === '候选成分分组'
+    ? { ...kpi, value: candidateSummary.count, text: String(candidateSummary.count), note_zh: candidateSummary.breakdown }
+    : kpi) : view.kpis;
+  const flow = candidateSummary ? view.flow.map(step => step.label_zh === '候选成分分组'
+    ? { ...step, value: candidateSummary.count, text: String(candidateSummary.count), note_zh: candidateSummary.breakdown }
+    : step) : view.flow;
+  const flowNote = candidateSummary ? `${view.flow_note_zh} 入血候选的靶点沿用现有纳入规则。` : view.flow_note_zh;
   const systemA01 = m.module_id === 'A01' && !!sp.system_component_publication; // 已归档系统来源不用旧人工上传清单推断缺库。
   const identityToolsAvailable = systemA01 && sp.system_component_publication?.identity_tools_available;
   const showIdentityEvidence = identityToolsAvailable && app.session?.capabilities.component_identity_evidence;
@@ -125,6 +142,8 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
           <p className="small muted" style={{ margin: '4px 0 0' }}>{m.purpose_zh}</p>
         </div>
         <div style={{ flex: '1 1 200px', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, minWidth: 0 }}>
+          {m.module_id === 'A01' && !view.historical && app.session?.capabilities.system_pipeline &&
+            <FormulaAutomaticStart key={studyId} studyId={studyId} />}
           <StatusPill code={st.code} label={st.label_zh} large />
           {view.run ? (
             <span className="tiny muted" style={{ textAlign: 'right' }}>
@@ -137,6 +156,13 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
         </div>
       </section>
 
+      {m.module_id === 'A01' && view.run && (!view.historical || view.blood_component_evidence) &&
+        <BloodComponentEvidence key={view.run.run_id} evidence={view.blood_component_evidence ?? undefined}
+          studyId={view.historical ? undefined : studyId} runId={view.run.run_id} />}
+      {m.module_id === 'A01' && !!view.run && !view.historical && <A01PendingInputs key={view.run.run_id} studyId={studyId} />}
+      {!view.historical && (m.module_id === 'A01' || m.module_id === 'A03') &&
+        <SupplementalTargets studyId={studyId} readOnly={m.module_id === 'A03'} />}
+      {!view.historical && m.module_id === 'A05' && <IndependentA05 studyId={studyId} />}
       {view.operation_guide && !systemA01 && !historicalDisease && <ModuleOperationGuide studyId={studyId} moduleId={m.module_id} info={view.operation_guide} pending={m.module_id === 'A05' && keggPending}
         onLocate={target => {if (target === 'module-enrichment-confirmation') setEnrichmentNavigation(n => n + 1);}}/>}
       {view.creation_plan&&<CreationPlan studyId={studyId} info={view.creation_plan}/>}
@@ -147,7 +173,7 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
       {view.system_exports&&<SystemExports key={view.system_exports.expected_input_hash} studyId={studyId} info={view.system_exports}/>}
       {m.module_id === 'A03' && !readyStage && !view.historical && view.plan_stages?.plan_mode === 'personalized' &&
         (!view.run || stIsStale(view)) && <IntersectionInputReview key={view.plan_stages.expected_input_hash}
-          studyId={studyId} planId={view.plan_stages.expected_plan_id} busy={view.tasks.some(task => task.state === 'queued' || task.state === 'running')} />}
+          studyId={studyId} planId={view.plan_stages.expected_plan_id} inputViews={intersectionViews} busy={view.tasks.some(task => task.state === 'queued' || task.state === 'running')} />}
       {view.plan_stages&&readyStage&&<PlanStages key={view.plan_stages.expected_input_hash}
         studyId={studyId} info={view.plan_stages} stage={readyStage.stage}/>}
       {view.plan_compounds&&<PlanCompounds key={view.plan_compounds.expected_input_hash} studyId={studyId} info={view.plan_compounds}/>}
@@ -175,8 +201,8 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
       {m.module_id === 'A06_PREP' && view.scoring_readiness && <ScoringReadiness studyId={studyId} info={view.scoring_readiness} />}
       {view.plan_scoring && <PlanScoring key={`${view.plan_scoring.expected_preparation_run_id}-${view.plan_scoring.current_run_id}`} studyId={studyId} moduleId={m.module_id} info={view.plan_scoring} />}
       {m.module_id === 'A07' && <div id="module-report-downloads"><ReportSummary special={sp} studyId={studyId} downloadsOnly />{!sp.report_files?.length && <Alert type="info" message="本版报告尚未生成，请查看模块状态和输入条件。"/>}</div>}
-      {view.disease_workflow && <DiseaseWorkflowGuide studyId={studyId} info={view.disease_workflow} scopeDirty={scopeDirty} />}
-      {view.input_audit && <InputAudit studyId={studyId} moduleId={m.module_id} info={view.input_audit} archived={oldIntersection}/>}
+      {view.disease_workflow && <DiseaseWorkflowGuide studyId={studyId} info={view.disease_workflow} scopeDirty={scopeDirty} showAcquisition={!view.input_audit && !view.historical} />}
+      {view.input_audit && <InputAudit studyId={studyId} moduleId={m.module_id} info={view.input_audit} archived={oldIntersection} readOnly={view.historical} candidateSummary={candidateSummary}/>}
       {view.compound_selection && <div id="module-compound-selection"><CompoundSelection studyId={studyId} info={view.compound_selection} review={view.docking_review}/></div>}
       {/* 对接人工关口紧接标题，先核对方案，再阅读矩阵。 */}
       {view.trial_handoff && <div className="card" style={{border:'2px solid #0F5E6E',marginBottom:12}}>
@@ -243,9 +269,9 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot }
       <PreviousIntersection collapsed={oldIntersection}>
       {oldIntersection && <KnowSection items={view.focus} />}
       {/* 关键数字 */}
-      {!oldSelection && <KpiGrid kpis={view.kpis} />}
+      {!oldSelection && <KpiGrid kpis={kpis} />}
       {/* 数量变化 */}
-      {!oldSelection && <FlowChain steps={view.flow} note={view.flow_note_zh} />}
+      {!oldSelection && <FlowChain steps={flow} note={flowNote} />}
 
       {/* 模块专属图 */}
       {matchingRevision && <DisplayRevisionResults moduleId={m.module_id} matching={matchingRevision}

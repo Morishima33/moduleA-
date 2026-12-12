@@ -2,14 +2,17 @@
 import { Alert, Button, Checkbox, Input, Skeleton, Space, Table } from 'antd';
 import { useEffect, useState } from 'react';
 import { api, errorText } from '../api/client';
-import type { A03InputPreview, ModuleView } from '../api/types';
+import type { A02ScopeAdvice, A03InputPreview, ModuleView } from '../api/types';
 import { useApp } from '../lib/appContext';
 import { hrefFor } from '../lib/route';
+import A01PendingInputs from './A01PendingInputs';
+import DiseaseScopeReview from './DiseaseScopeReview';
 
 /** 读取当前两侧，用户一次明确通过后沿后台入口生成图表。 */
-export default function IntersectionInputReview({ studyId, planId, busy }: { studyId: string; planId: string; busy: boolean }) {
+export default function IntersectionInputReview({ studyId, planId, busy, inputViews }: { studyId: string; planId: string; busy: boolean; inputViews?: ModuleView[] }) {
   const app = useApp();
-  const [views, setViews] = useState<ModuleView[]>([]);
+  const [fallbackViews, setViews] = useState<ModuleView[]>([]);
+  const views = inputViews ?? fallbackViews;
   const [reviewer, setReviewer] = useState('');
   const [note, setNote] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -18,9 +21,10 @@ export default function IntersectionInputReview({ studyId, planId, busy }: { stu
   const [loaded, setLoaded] = useState(false);
   const [preview, setPreview] = useState<A03InputPreview | null>(null);
   const [accepted, setAccepted] = useState<string[]>([]);
+  const [adviceOpen, setAdviceOpen] = useState(false);
   useEffect(() => {
     let current = true;
-    Promise.all(['A01', 'A02'].map(id => api.module(studyId, id)))
+    if (!inputViews) Promise.all(['A01', 'A02'].map(id => api.module(studyId, id)))
       .then(items => { if (current) setViews(items); })
       .catch(error => { if (current) { setFailed(true); setFeedback(errorText(error)); } })
       .finally(() => { if (current) setLoaded(true); });
@@ -30,13 +34,18 @@ export default function IntersectionInputReview({ studyId, planId, busy }: { stu
       if (current) { setFailed(true); setFeedback(errorText(error)); }
     });
     return () => { current = false; };
-  }, [studyId, app.refreshTick]);
+  }, [studyId, app.refreshTick, inputViews]);
   useEffect(() => setAccepted([]), [preview?.token]);
   const allApproved = views.length === 2 && views.every(item => item.review.already_approved);
   const ready = views.length === 2 && views.every(item => item.review.already_approved ||
     (item.review.can_review && item.review.allowed_decisions.includes('approved')));
   const required = (['A01', 'A02'] as const).filter(module => preview?.issues[module].length);
   const canConfirm = preview ? preview.purpose === 'workflow_test' && required.every(module => accepted.includes(module)) : ready;
+  const formulaRun = views.find(view => view.module.module_id === 'A01')?.run?.run_id;
+  const diseaseView = views.find(view => view.module.module_id === 'A02');
+  const diseaseRun = diseaseView?.run?.run_id;
+  const diseaseScope = diseaseView?.disease_scope;
+  const pendingScope = diseaseScope?.items.some(row => row.scope === 'pending') ? diseaseScope : undefined;
 
   async function submit() {
     if (!canConfirm || allApproved || busy || saving || !reviewer.trim() || !note.trim()) return;
@@ -63,7 +72,7 @@ export default function IntersectionInputReview({ studyId, planId, busy }: { stu
   return <section className="card stack" aria-label="A03 交集输入复核">
     <h2 style={{ margin: 0 }}>核对交集输入</h2>
     <p style={{ margin: 0 }}>一次核对两侧资料。已有通过决定会沿用。</p>
-    {!loaded && <Skeleton active paragraph={{ rows: 2 }} />}
+    {!inputViews && !loaded && <Skeleton active paragraph={{ rows: 2 }} />}
     {!preview && views.map(view => <div key={view.module.module_id}>
       <strong>{view.module.module_id} · {view.state.label_zh}</strong>
       {view.kpis.length > 0 && <div className="small muted">
@@ -72,6 +81,15 @@ export default function IntersectionInputReview({ studyId, planId, busy }: { stu
       <div>{view.review.blockers?.map(item => item.title_zh).join('、') || view.state.reason_zh}</div>
       <Button size="small" href={hrefFor({ page: 'study', studyId, moduleId: view.module.module_id })}>查看{view.module.title_zh}</Button>
     </div>)}
+    {formulaRun && <details>
+      <summary>A01 待核与已处理记录</summary>
+      <A01PendingInputs key={`${formulaRun}:${app.refreshTick}`} studyId={studyId} readOnly />
+    </details>}
+    {diseaseRun && <details onToggle={event => setAdviceOpen(event.currentTarget.open)}>
+      <summary>A02 疾病范围模型建议</summary>
+      {adviceOpen && <DiseaseScopeAdvice key={`${studyId}:${diseaseRun}:${planId}:${app.refreshTick}`} studyId={studyId} busy={busy} />}
+    </details>}
+    {pendingScope && <DiseaseScopeReview key={`${pendingScope.expected_run}:${pendingScope.expected_staging}`} studyId={studyId} info={pendingScope} pendingOnly />}
     {preview && <>
       <p style={{ margin: 0 }}>已核实方剂靶点 {preview.available_targets.A01} 个、疾病靶点 {preview.available_targets.A02} 个。待核条目和证据见下方。</p>
       {required.map(module => <div key={module}>
@@ -85,7 +103,7 @@ export default function IntersectionInputReview({ studyId, planId, busy }: { stu
           仅本次流程测试暂不采用 {module} 清单中的 {preview.issues[module].length} {module === 'A01' ? '条记录' : '组条目'}。保留原件和证据。
         </Checkbox>}
       </div>)}
-      {!!preview.issues.scope.length && <details>
+      {!pendingScope && !!preview.issues.scope.length && <details>
         <summary>A02 · {preview.issues.scope.length} 组疾病条目范围待核，本次暂缓纳入</summary>
         <EvidenceTable rows={preview.issues.scope} scope />
       </details>}
@@ -101,6 +119,44 @@ export default function IntersectionInputReview({ studyId, planId, busy }: { stu
     {busy && <p className="small muted">后台任务完成后可提交。</p>}
     {feedback && <Alert type={failed ? 'error' : 'info'} showIcon message={feedback} />}
   </section>;
+}
+
+/** 展开后读取本地资格。模型建议由用户单独请求，供核验时查看。 */
+function DiseaseScopeAdvice({ studyId, busy }: { studyId: string; busy: boolean }) {
+  const [advice, setAdvice] = useState<A02ScopeAdvice>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    api.a02ScopeAdvice(studyId).then(value => { if (active) setAdvice(value); })
+      .catch(reason => { if (active) setError(errorText(reason)); });
+    return () => { active = false; };
+  }, [studyId]);
+
+  async function requestAdvice() {
+    if (!advice?.expected_input_hash || loading || busy) return;
+    setLoading(true); setError('');
+    try {
+      setAdvice(await api.requestA02ScopeAdvice(studyId, advice.expected_input_hash));
+    } catch (reason) {
+      setAdvice(undefined); setError(errorText(reason));
+    } finally { setLoading(false); }
+  }
+
+  if (!advice) return error ? <Alert showIcon type="warning" message={error} /> : <Skeleton active paragraph={{ rows: 1 }} />;
+  return <div className="stack" style={{ marginTop: 8 }}>
+    <Alert showIcon type={advice.state === 'fallback' ? 'warning' : 'info'} message={advice.message_zh} />
+    {!!advice.rule_verified_count && <span>本批现有规则已精确匹配 {advice.rule_verified_count} 组本病条目。</span>}
+    {!!advice.pending_count && <span>待核 {advice.pending_count} 组{advice.submitted_count > 0 && advice.submitted_count < advice.pending_count && advice.state !== 'not_configured' ? `，本次可请求 ${advice.submitted_count} 组` : ''}。</span>}
+    {['ready', 'fallback'].includes(advice.state) && <Button disabled={busy} loading={loading} onClick={() => void requestAdvice()}>请求模型建议</Button>}
+    {!!advice.suggestions.length && <Table size="small" rowKey="scope_id" dataSource={advice.suggestions}
+      pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 590 }} columns={[
+        { title: '来源疾病条目', render: (_, row) => <>{[row.database, row.disease_term, row.disease_id].filter(Boolean).join(' · ')}
+          {row.source_url && <><br /><a href={row.source_url}>查看原件</a></>}</> },
+        { title: '模型建议', dataIndex: 'label_zh' },
+        { title: '模型说明', dataIndex: 'reason_zh' },
+      ]} />}
+  </div>;
 }
 
 const reasons: Record<string, string> = {

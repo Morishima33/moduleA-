@@ -2,12 +2,12 @@
 // 窄屏时导航折叠为抽屉，复核栏堆叠在“重点核对”之后，不出现横向滚动。
 import { Alert, App as AntApp, Button, Drawer, Dropdown, Grid, Result, Skeleton } from 'antd';
 import { MenuOutlined, MoreOutlined } from '@ant-design/icons';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, api, errorText } from '../api/client';
-import type { ModuleView, NavModule, StudyOpening, StudyView, Task } from '../api/types';
+import type { ModuleView, NavModule, StudyOpening, StudyView, Task, WorkspaceInputGroupView } from '../api/types';
 import { ArchiveAlert, KindTag, ProgressSegs, StatusPill } from '../components/common';
 import ManageStudyModal from '../components/ManageStudyModal';
-import { DownstreamCard } from '../components/ModuleSections';
+import { DownstreamCard, KpiGrid } from '../components/ModuleSections';
 import ModulePage from '../components/ModulePage';
 import ReviewPanel from '../components/ReviewPanel';
 import ProjectStorage from '../components/ProjectStorage';
@@ -16,8 +16,54 @@ import { useApp } from '../lib/appContext';
 import { hrefFor, navigate } from '../lib/route';
 import { LEGEND, stateStyle } from '../lib/theme';
 
+type StudyPageProps = { studyId: string; moduleId?: string; runId?: string };
+type InputModules = WorkspaceInputGroupView['input_modules'];
+
+/** 展示同一次 A03 请求已核验的上游事实；需要操作时从原模块入口重新读取。 */
+function InputEvidenceGroup({ studyId, modules }: { studyId: string; modules: InputModules }) {
+  return <section className="card stack" aria-label="当前 A01 与 A02 输入">
+    <h2 style={{ margin: 0 }}>当前 A01 与 A02 输入</h2>
+    {(['A01', 'A02'] as const).map(moduleId => {
+      const { module, module_error: error } = modules[moduleId];
+      const formula = module?.input_audit?.formula;
+      const disease = module?.input_audit?.disease;
+      const bloodCount = module?.blood_component_evidence?.added_count;
+      const kpis = module?.kpis.map(kpi => bloodCount && kpi.label_zh === '候选成分分组'
+        ? { ...kpi, label_zh: 'A01 归档候选成分分组' } : kpi);
+      return <details key={moduleId}>
+        <summary>
+          {moduleId} {module?.module.title_zh ?? (moduleId === 'A01' ? '方剂靶点' : '疾病靶点')}
+          {module && <> <StatusPill code={module.state.code} label={module.state.label_zh} /></>}
+        </summary>
+        <div className="stack" style={{ marginTop: 8 }}>
+          {error && <Alert type="warning" showIcon message={error.message_zh} />}
+          {module?.run && <p className="small" style={{ margin: 0, overflowWrap: 'anywhere' }}>
+            当前运行 <code>{module.run.run_id}</code>
+          </p>}
+          {module?.state.reason_zh && <p className="small" style={{ margin: 0 }}>{module.state.reason_zh}</p>}
+          {formula?.sources.length ? <p className="small" style={{ margin: 0 }}>
+            本批成分来源 {formula.sources.join('、')}
+          </p> : null}
+          {!!bloodCount && <p className="small" style={{ margin: 0 }}>另有本批登记的入血候选 {bloodCount} 项</p>}
+          {disease?.scope_counts.length ? <ul className="small" style={{ margin: 0 }}>
+            {disease.scope_counts.map(row => <li key={row.value}>{row.label_zh} {row.count} 组，共 {row.records} 条记录</li>)}
+          </ul> : null}
+          {kpis && <KpiGrid kpis={kpis} />}
+          <a href={hrefFor({ page: 'study', studyId, moduleId })}>打开 {moduleId} 原件与操作</a>
+        </div>
+      </details>;
+    })}
+  </section>;
+}
+
+/** 离开当前 A03 后释放整组响应；再次进入从磁盘重新核验。 */
+export default function StudyPage(props: StudyPageProps) {
+  const grouped = props.moduleId === 'A03' && !props.runId;
+  return <StudyWorkspace key={grouped ? 'current-a03' : 'ordinary'} {...props} grouped={grouped} />;
+}
+
 /** 研究工作页 */
-export default function StudyPage({ studyId, moduleId, runId }: { studyId: string; moduleId?: string; runId?: string }) {
+function StudyWorkspace({ studyId, moduleId, runId, grouped }: StudyPageProps & { grouped: boolean }) {
   const app = useApp(); // 全局上下文
   const { message, modal } = AntApp.useApp(); // 轻提示与确认框（跟随主题）
   const screens = Grid.useBreakpoint(); // 当前屏幕宽度档位
@@ -31,6 +77,15 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
   const [navOpen, setNavOpen] = useState(false); // 窄屏导航抽屉
   const [manage, setManage] = useState<'trash' | 'restore' | null>(null); // 研究管理对话框
   const [reloadTick, setReloadTick] = useState(0); // 本页局部刷新信号
+  const [inputRead, setInputRead] = useState<{ key: string; modules?: InputModules }>();
+  const inputReadKey = `${studyId}/${app.refreshTick}/${reloadTick}`;
+  const currentInputRead = inputRead?.key === inputReadKey ? inputRead : undefined;
+  const inputReady = !grouped || !!currentInputRead?.modules;
+  const visibleModuleError = !grouped || currentInputRead ? moduleError : null;
+  const loadedInputs = currentInputRead?.modules;
+  const intersectionViews = useMemo(() => grouped
+    ? [loadedInputs?.A01.module, loadedInputs?.A02.module].filter((view): view is ModuleView => !!view)
+    : undefined, [grouped, loadedInputs]);
 
   // 当前模块：地址指定 > 下一步 > 第一个模块
   const firstModule = study?.nav[0]?.modules[0]?.module_id;
@@ -50,9 +105,14 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
   // 同页研究及当前模块共用一次后端完整核验；切页/刷新后丢弃旧响应。
   useEffect(() => {
     let current = true; // 新请求或离开页面后，不接纳旧响应。
-    api.workspace(studyId, moduleId, runId)
-      .then(({ study: s, module: v, module_error: error }) => {
+    const response = grouped
+      ? api.workspaceInputGroup(studyId, 'A03').then(value => ({ value, modules: value.input_modules }))
+      : api.workspace(studyId, moduleId, runId).then(value => ({ value, modules: undefined }));
+    response
+      .then(({ value, modules }) => {
         if (!current) return;
+        const { study: s, module: v, module_error: error } = value;
+        if (grouped) setInputRead({ key: inputReadKey, modules });
         setStudy(s); // 更新研究数据
         setView(v);
         setStudyError(null);
@@ -62,6 +122,7 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
       })
       .catch((e) => {
         if (!current) return;
+        if (grouped) setInputRead({ key: inputReadKey });
         const error = e instanceof ApiError ? e : new ApiError(0, 'UNKNOWN', errorText(e));
         setView(null);
         setStudyError(error);
@@ -69,7 +130,7 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
       });
     return () => { current = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [studyId, moduleId, runId, app.refreshTick, reloadTick]);
+  }, [studyId, moduleId, runId, grouped, inputReadKey]);
 
   // 顶栏显示研究名
   const { setCrumb } = app;
@@ -171,8 +232,8 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
     </div>
   );
 
-  // 模块数据是否与当前地址一致（不一致时显示加载骨架；同一模块刷新时保留旧内容，避免闪烁）
-  const viewMatches = !!view && view.module.module_id === mid && (runId ? view.run?.run_id === runId : !view.historical);
+  // 当前 A03 刷新时先移除整组内容及复核动作，等本次原件复核后再显示。
+  const viewMatches = inputReady && !!view && view.module.module_id === mid && (runId ? view.run?.run_id === runId : !view.historical);
   // 复核栏与下游影响
   const reviewPanel = view && viewMatches ? (
     <ReviewPanel key={view.module.module_id + (view.run?.run_id || '')} studyId={studyId} view={view} onSaved={onSaved} onStale={reload} />
@@ -216,14 +277,14 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
             <h1 style={{ margin: 0, fontSize: 20, flex: '1 1 200px', minWidth: 0 }}>{s.title_zh} <KindTag kind={s.kind} /></h1>
             {s.has_analysis_plan && !s.trashed && app.session?.capabilities.system_pipeline &&
               <Button href={hrefFor({page:'system-pipeline',studyId})}>打开计算工作台</Button>}
-            {study && <Dropdown menu={{ items: menuItems, onClick: ({ key }) => (key === 'continue' ? doContinue() : setManage(key as 'trash' | 'restore')) }}>
+            {study && inputReady && <Dropdown menu={{ items: menuItems, onClick: ({ key }) => (key === 'continue' ? doContinue() : setManage(key as 'trash' | 'restore')) }}>
               <Button icon={<MoreOutlined />}>研究管理</Button>
             </Dropdown>}
           </div>
           {/* 回收站中：只读提示 */}
           {study && s.trashed && (
             <Alert type="warning" showIcon message="该研究在回收站中（只读）" description="资料全部保留；恢复后才能复核。"
-              action={<Button onClick={() => setManage('restore')}>恢复…</Button>} />
+              action={<Button disabled={!inputReady} onClick={() => setManage('restore')}>恢复…</Button>} />
           )}
           {/* 归档未就绪 */}
           {study && !study.archive_ok && <ArchiveAlert error={study.archive_error_zh} />}
@@ -241,9 +302,9 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
           {/* 研究级追溯与导出：默认折叠，避免进入页面时加载完整归档。 */}
           {study && <TraceExportPanel studyId={studyId} />}
           {/* 模块页 */}
-          {moduleError ? (
-            moduleError.code === 'ARCHIVE_UNAVAILABLE' && study ? (study.archive_ok ? <ArchiveAlert error={moduleError.messageZh} /> : null) : (
-              <Alert type="error" showIcon message="模块读取失败" description={moduleError.messageZh}
+          {visibleModuleError ? (
+            visibleModuleError.code === 'ARCHIVE_UNAVAILABLE' && study ? (study.archive_ok ? <ArchiveAlert error={visibleModuleError.messageZh} /> : null) : (
+              <Alert type="error" showIcon message="模块读取失败" description={visibleModuleError.messageZh}
                 action={<Button onClick={reload}>重试</Button>} />
             )
           ) : !view || !viewMatches ? (
@@ -252,13 +313,17 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
               <Skeleton active paragraph={{ rows: 8 }} />
             </div>
           ) : (
-            <ModulePage
-              key={view.module.module_id + (view.run?.run_id || '')}
-              studyId={studyId}
-              view={view}
-              reviewSlot={wide ? undefined : reviewPanel}
-              downstreamSlot={wide ? undefined : downstream}
-            />
+            <>
+              {currentInputRead?.modules && <InputEvidenceGroup studyId={studyId} modules={currentInputRead.modules} />}
+              <ModulePage
+                key={view.module.module_id + (view.run?.run_id || '')}
+                studyId={studyId}
+                view={view}
+                reviewSlot={wide ? undefined : reviewPanel}
+                downstreamSlot={wide ? undefined : downstream}
+                intersectionViews={intersectionViews}
+              />
+            </>
           )}
         </main>
 
@@ -272,7 +337,7 @@ export default function StudyPage({ studyId, moduleId, runId }: { studyId: strin
       </div>
 
       {/* 研究管理对话框 */}
-      {manage && (
+      {manage && inputReady && (
         <ManageStudyModal open={!!manage} mode={manage} studyId={studyId} title={s.title_zh} onClose={() => setManage(null)}
           onDone={() => { app.bumpRefresh(); if (manage === 'trash') navigate({ page: 'home' }); }} />
       )}

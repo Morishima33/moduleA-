@@ -135,6 +135,16 @@ class App:
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/reports/{ID}/annotations/{ID}", self.get_plan_report_annotation),
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/system-validations", self.get_plan_system_validations),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/system-validations/execute", self.post_plan_system_validation),
+            ("GET", rf"/api/v1/studies/{ID}/analysis-plan/a02-scope-advice", self.get_a02_scope_advice),
+            ("POST", rf"/api/v1/studies/{ID}/analysis-plan/a02-scope-advice", self.post_a02_scope_advice),
+            ("GET", rf"/api/v1/studies/{ID}/analysis-plan/supplemental-targets", self.get_supplemental_targets),
+            ("POST", rf"/api/v1/studies/{ID}/analysis-plan/supplemental-targets", self.post_supplemental_targets),
+            ("GET", rf"/api/v1/studies/{ID}/analysis-plan/supplemental-targets/{ID}/(venn|csv)", self.file_supplemental_targets),
+            ("GET", rf"/api/v1/studies/{ID}/analysis-plan/independent-a05", self.get_independent_a05),
+            ("POST", rf"/api/v1/studies/{ID}/analysis-plan/independent-a05/preview", self.preview_independent_a05),
+            ("POST", rf"/api/v1/studies/{ID}/analysis-plan/independent-a05", self.post_independent_a05),
+            ("GET", rf"/api/v1/studies/{ID}/analysis-plan/independent-a05/{ID}", self.result_independent_a05),
+            ("GET", rf"/api/v1/studies/{ID}/analysis-plan/independent-a05/{ID}/files/{ID}", self.file_independent_a05),
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/a05-display", self.get_plan_a05_display),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/a05-display/prepare", self.post_plan_a05_display_prepare),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/a05-display/confirm", self.post_plan_a05_display_confirm),
@@ -239,6 +249,9 @@ class App:
             ("POST", rf"/api/v1/studies/{ID}/modules/{ID}/actions/identity_plan", self.post_identity_plan),
             ("POST", rf"/api/v1/studies/{ID}/modules/{ID}/actions/display_confirmation", self.post_display_confirmation),
             ("GET", rf"/api/v1/studies/{ID}/modules/A04/identity_evidence/{ID}", self.get_identity_evidence),
+            ("GET", rf"/api/v1/studies/{ID}/modules/A01/pending-inputs", self.get_a01_pending_inputs),
+            ("POST", rf"/api/v1/studies/{ID}/modules/A01/actions/blood-evidence", self.post_a01_blood_evidence),
+            ("POST", rf"/api/v1/studies/{ID}/modules/A01/actions/exclude-pending", self.post_a01_exclude_pending),
             ("POST", rf"/api/v1/studies/{ID}/modules/{ID}/actions/upload", self.post_source_upload),
             ("POST", rf"/api/v1/studies/{ID}/modules/{ID}/actions/process_sources", self.post_source_process),
             ("POST", rf"/api/v1/studies/{ID}/modules/A02/actions/retry_sources", self.post_source_retry),
@@ -364,6 +377,46 @@ class App:
         """读取参数定义，不创建研究或启动任务。"""
         from .analysis_plan_view import schema
         return schema(self, req)
+
+    def get_a02_scope_advice(self, req, sid):
+        from .a02_ai import info
+        return info(self, req, sid)
+
+    def post_a02_scope_advice(self, req, sid):
+        from .a02_ai import suggest
+        return suggest(self, req, sid)
+
+    def get_supplemental_targets(self, req, sid):
+        from .supplemental_targets import info
+        return info(self, req, sid)
+
+    def post_supplemental_targets(self, req, sid):
+        from .supplemental_targets import prepare
+        return prepare(self, req, sid)
+
+    def file_supplemental_targets(self, req, sid, revision, kind):
+        from .supplemental_targets import download
+        return download(self, req, sid, revision, kind)
+
+    def get_independent_a05(self, req, sid):
+        from .independent_a05 import info
+        return info(self, req, sid)
+
+    def preview_independent_a05(self, req, sid):
+        from .independent_a05 import preview
+        return preview(self, req, sid)
+
+    def post_independent_a05(self, req, sid):
+        from .independent_a05 import submit
+        return submit(self, req, sid)
+
+    def result_independent_a05(self, req, sid, task_id):
+        from .independent_a05 import result
+        return result(self, req, sid, task_id)
+
+    def file_independent_a05(self, req, sid, task_id, key):
+        from .independent_a05 import download
+        return download(self, req, sid, task_id, key)
 
     def get_plan_a05_display(self,req,sid):
         """读取实际新版A05展示资料。"""
@@ -1325,6 +1378,18 @@ class App:
         if any(body.get(k, "") != info[k] for k in ("expected_a00", "expected_run", "expected_staging")):
             raise ApiError(409, "STALE_VERSION", "研究或资料版本已改变，请刷新后重新提交")
         return info
+
+    def get_a01_pending_inputs(self, req, study_id):
+        from .a01_pending_inputs import pending
+        return pending(self, study_id)
+
+    def post_a01_blood_evidence(self, req, study_id):
+        from .a01_pending_inputs import upload
+        return upload(self, req, study_id)
+
+    def post_a01_exclude_pending(self, req, study_id):
+        from .a01_pending_inputs import exclude_pending
+        return exclude_pending(self, req, study_id)
 
     def post_source_upload(self, req, study_id, module_id):
         fields, files = req.multipart()

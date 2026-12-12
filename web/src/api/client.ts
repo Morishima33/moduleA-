@@ -113,6 +113,32 @@ function rescueFocusPath(url:string,inputKey:string,compounds:string[],targets:s
 
 // 各端点的薄封装；路径与契约第 3 节一致
 export const api = {
+  supplementalTargets: (sid: string) =>
+    request<import('../components/SupplementalTargets').SupplementalInfo>('GET', `/studies/${sid}/analysis-plan/supplemental-targets`),
+  prepareSupplementalTargets: (sid: string, body: {expected_input_hash:string; identifiers:string[]; source:string}) =>
+    request<import('../components/SupplementalTargets').SupplementalResult>('POST', `/studies/${sid}/analysis-plan/supplemental-targets`, body),
+  independentA05: (sid: string) =>
+    request<import('../components/IndependentA05').IndependentA05Info>('GET', `/studies/${sid}/analysis-plan/independent-a05`),
+  previewIndependentA05: (sid: string, body: FormData) =>
+    request<import('../components/IndependentA05').IndependentA05Preview>('POST', `/studies/${sid}/analysis-plan/independent-a05/preview`, body),
+  runIndependentA05: (sid: string, body: import('../components/IndependentA05').IndependentA05Request) =>
+    request<{ task: import('./types').Task; message_zh: string }>('POST', `/studies/${sid}/analysis-plan/independent-a05`, body),
+  independentA05Result: (sid: string, taskId: string) =>
+    request<import('../components/IndependentA05').IndependentA05Result>('GET', `/studies/${sid}/analysis-plan/independent-a05/${taskId}`),
+
+  a02ScopeAdvice: (sid: string) =>
+    request<import('./types').A02ScopeAdvice>('GET', `/studies/${sid}/analysis-plan/a02-scope-advice`),
+  requestA02ScopeAdvice: (sid: string, expected_input_hash: string) =>
+    request<import('./types').A02ScopeAdvice>('POST', `/studies/${sid}/analysis-plan/a02-scope-advice`, { expected_input_hash }),
+
+  a01PendingInputs: (sid: string) => request<import('./types').A01PendingInputsInfo>('GET', `/studies/${sid}/modules/A01/pending-inputs`),
+  uploadA01BloodEvidence: (sid: string, body: FormData) =>
+    request<{ revision_id: string; message_zh: string }>('POST', `/studies/${sid}/modules/A01/actions/blood-evidence`, body),
+  excludeA01Pending: (sid: string, body: {expected_a01:string; expected_result_sha256:string; issue_keys:string[]; note:string; confirmed:true}) =>
+    request<{ run_id: string; message_zh: string }>('POST', `/studies/${sid}/modules/A01/actions/exclude-pending`, body),
+  workspaceInputGroup: (sid: string, moduleId: 'A01' | 'A02' | 'A03') =>
+    request<import('./types').WorkspaceInputGroupView>('GET', `/studies/${sid}/workspace?module_id=${moduleId}&input_group=1`),
+
   /** 后端版本目录与明确视图均只读，不能自行替换回执SHA。 */
   rescuePresentationDirectory:(url:string,includeCurrent=false)=>request<import('./types').RescuePresentationDirectory>(
     'GET',url.replace(/^\/api\/v1/,'')+(includeCurrent?'?include_current=1':'')),

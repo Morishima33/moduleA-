@@ -40,6 +40,7 @@ class Settings:
     tools_profile: Path | None = None  # 新平台显式工具与版本绑定，不升级旧Windows科学协议
     font_regular: Path | None = None  # 新平台导出字体；历史图件及冻结绘图实现保持
     font_bold: Path | None = None
+    traditional_source_root: Path | None = None  # 独立 A05 固定注释索引所在目录
 
     def validate_resources(self):
         """服务器预算须为合法整数；不接受布尔值或静默截断小数。"""
@@ -71,7 +72,7 @@ def load_settings(**overrides) -> Settings:
     resources = local.get('resources', {})
     settings.compute_slots = resources.get('compute_slots', settings.compute_slots)
     settings.compute_min_free_bytes = resources.get('compute_min_free_bytes', settings.compute_min_free_bytes)
-    for key in ('tools_profile', 'font_regular', 'font_bold'):
+    for key in ('tools_profile', 'font_regular', 'font_bold', 'traditional_source_root'):
         if paths.get(key):
             setattr(settings, key, resolve_local_path(paths[key], settings.project_root))
 
@@ -110,7 +111,7 @@ def load_settings(**overrides) -> Settings:
     if os.environ.get("MODULEA_ALLOWED_ORIGINS"):
         settings.allowed_origins = [o.strip() for o in os.environ["MODULEA_ALLOWED_ORIGINS"].split(",") if o.strip()]
     for name, key in (('MODULEA_TOOLS_PROFILE', 'tools_profile'), ('MODULEA_FONT_REGULAR', 'font_regular'),
-                      ('MODULEA_FONT_BOLD', 'font_bold')):
+                      ('MODULEA_FONT_BOLD', 'font_bold'), ('MODULEA_TRADITIONAL_SOURCE_ROOT', 'traditional_source_root')):
         if os.environ.get(name):
             setattr(settings, key, resolve_local_path(os.environ[name], settings.project_root))
 

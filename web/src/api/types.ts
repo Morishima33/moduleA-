@@ -706,7 +706,27 @@ export interface SystemReceptorSelectionInfo {
     degree: number; bc?: number; cc?: number; mean_rank?: number}[];
   message_zh: string; scope_note_zh: string;
 }
+export interface BloodComponentEvidence {
+  revision_id: string;
+  a01_run_id: string;
+  linked_count: number;
+  added_count: number;
+  pending_count?: number;
+  entries: {
+    index: number;
+    name: string;
+    status: 'linked' | 'candidate' | 'pending';
+    source_rows: number[];
+    literature: string;
+    reason: string;
+    archive_sources: { database: string; source_id: string; compound_id: string }[];
+    pubchem_cids: string[];
+    links: string[];
+  }[];
+}
+
 export interface ModuleView {
+  blood_component_evidence?: BloodComponentEvidence | null;
   receptor_rescue_available?: boolean;
   reference_workflow_supported?: boolean;
   display_revision?: DisplayRevisionInfo | null;
@@ -1014,4 +1034,46 @@ export interface DockingTrialInfo {
  heatmap_compounds:string[];heatmap_targets:string[];
  rows:{id:string;label:string;label_zh?:string;label_en?:string;cells:{target_id:string;score:number|null;display_score?:string;highlight?:boolean;state:string;color:string;text_color:string;
  reason_zh:string;region_id:string|null;mode:string;partial_regions:boolean}[]}[]}|null;
+}
+
+export interface A01PendingInputsInfo {
+  expected_a01: string;
+  expected_result_sha256: string;
+  can_exclude: boolean;
+  pending: A01PendingInputRow[];
+  decisions: A01PendingInputRow[];
+}
+interface A01PendingInputRow {
+  issue_key: string;
+  database?: string;
+  herb?: string;
+  compound_id?: string;
+  source_ref?: string;
+  source_line?: number;
+  reason?: string;
+  identity_status?: string;
+  decision: string;
+}
+export type WorkspaceInputGroupView = WorkspaceView & {
+  input_modules: Record<'A01' | 'A02' | 'A03', Pick<WorkspaceView,'module' | 'module_error'>>;
+};
+
+export interface A02ScopeAdvice {
+  state: 'not_configured' | 'unavailable' | 'ready' | 'suggested' | 'fallback';
+  expected_input_hash: string | null;
+  pending_count: number;
+  rule_verified_count: number;
+  submitted_count: number;
+  suggestions: A02ScopeAdviceRow[];
+  message_zh: string;
+}
+export interface A02ScopeAdviceRow {
+  scope_id: string;
+  database: string;
+  disease_term: string;
+  disease_id: string;
+  suggestion: 'pending' | 'direct' | 'subtype' | 'outside';
+  label_zh: string;
+  reason_zh: string;
+  source_url: string | null;
 }

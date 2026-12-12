@@ -1036,3 +1036,24 @@ GET `/api/v1/studies/{sid}/analysis-plan/creation` 返回本协议建档的初�
 special.foundation_evidence可选，schema_version=ModuleA.foundation_evidence.1，read_only=true，integrity=verified|failed。仅核对本运行system_input_ref、原A06_PREP登记、准备/评分packet、原execution命令、输入与工具指纹、搜索盒、MODEL 1评分/原子及坐标；不重新计算。preparation保留每次候选尝试、参考配体/链、原口袋及环境核查记录和原始原因；未执行的环境核查为null，不解释为通过。scores保留完整原序组合及NA/失败原因、原始评分、来源SHA与经核验下载链接。失配时返回明确只读错误区，无构象链接，不更改状态、复核资格或历史结果。
 
 GET `/api/v1/studies/{sid}/runs/{rid}/foundation/pairs/{number}/top1.pdbqt`及同路径`context.json`必须且仅接受expected_input_key和expected_pose_sha256两个单值查询字段。number为本批原序1基组合号；不接收路径、URL、姿势号或参数覆盖。下载前回读本研究原运行/准备/固定输入与所有评分证据，前后复核登记绑定，原pose缓冲区再次核验SHA。仅已完成且核验一致组合允许下载，NA/失败409、陈旧绑定409、未登记404、额外字段422。Top1为原Vina文件MODEL 1至ENDMDL原字节（保留换行），context含原pose和提取字节SHA、原评分/盒/参数/执行SHA；均内存派生、不落研究目录、不联网。历史运行按原登记读取，不用当前草稿替代。路由由server显式挂载后生效。
+
+## 2026-12 A01 补充资料和待核处理
+
+- GET `/studies/{sid}/modules/A01/pending-inputs` 返回当前 A01 运行、结果指纹、待核明细和明确排除能力，历史链接仍按原只读协议。只在用户展开后调用。原身份向导和补查入口继续可用。
+- POST `/studies/{sid}/modules/A01/actions/blood-evidence` 接收 multipart `expected_a01` 与一个 `upload` .xlsx（4 MiB）。同原件指纹复用证据，缺少可核身份时列为待核。只追加证据，不更改三库标准化结果。
+- POST `/studies/{sid}/modules/A01/actions/exclude-pending` 接收 `expected_a01`、`expected_result_sha256`、完整的 `issue_keys`、`note`、`confirmed:true`。复用正式整批排除协议，工作流核对原件和版本后另存正式决定。
+
+### A02 疾病范围 AI 建议
+
+GET `/studies/{sid}/analysis-plan/a02-scope-advice` 只读取当前运行绑定、待核数量和显式配置状态。POST 同路径只收 `expected_input_hash`，把最少疾病条目字段交给已配置 HTTPS 模型；响应为带来源的建议，没有科学保存或确认权限。配置缺失、无待核条目或返回不可信时继续显示原核验页面。原 A03 确认接口不变。
+
+## 2026-12 独立富集与补充靶点预览
+
+- GET/POST `/studies/{sid}/analysis-plan/supplemental-targets` 读取或生成同一 A00/A01/A02 绑定的扩展交集预览。POST 收 `expected_input_hash`、`identifiers`、`source`，只采用原 HGNC 规则唯一核对的输入，保留待核明细。登记独立图表，不替换正式 A01/A03。已登记附件由 `/{revision_id}/venn` 和 `/{revision_id}/csv` 下载。
+- `/studies/{sid}/analysis-plan/independent-a05` 为独立 GO/KEGG 富集。GET 返回配置和任务列表。POST 接受 Excel 预检绑定的工作表与列，或基因清单文本，进入后台任务。POST `/preview` 只接受一份 Excel 的 multipart `upload`。GET `/{task_id}` 与 `/{task_id}/files/{key}` 读取已登记结果。正式 A05 状态、历史和人工复核原样保留。
+
+- A02 外部模型显式读取 `MODULEA_A02_AI_API_URL`、`MODULEA_A02_AI_MODEL`、`MODULEA_A02_AI_API_KEY`，只接受服务器设置的 HTTPS 协议入口；浏览器不接收凭据。
+- 独立 A05 从 `[paths].traditional_source_root` 或 `MODULEA_TRADITIONAL_SOURCE_ROOT` 取得已归档的传统注释来源。未设置时仅检查项目数据根已有的固定来源。
+- 当前 A01–A03 同页读取可用 `/workspace?module_id=A03&input_group=1`，返回 `input_modules` 及原研究和所选模块。三个投影在同一请求中共用原校验范围，收到响应前仍核对各来源。不能与历史运行参数一起使用。
+
+统一执行页面 GET 与原资格计算共用本次请求的原件验证证据。发出响应前仍重核已读原件及研究索引；执行 POST、科学任务以及原归档验证器不变。

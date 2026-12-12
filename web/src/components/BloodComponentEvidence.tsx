@@ -1,0 +1,58 @@
+import { Alert, Button, Table } from 'antd';
+import { useState } from 'react';
+import { api, errorText } from '../api/client';
+import { useApp } from '../lib/appContext';
+import type { BloodComponentEvidence as Evidence } from '../api/types';
+
+/** 当前研究可上传证据，历史结果仍显示自己的已登记清单。 */
+export default function BloodComponentEvidence({ evidence, studyId, runId }: { evidence?: Evidence; studyId?: string; runId?: string }) {
+  const app = useApp();
+  const [input, setInput] = useState<File>();
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<{ message: string; error: boolean }>();
+  async function upload() {
+    if (!input || !studyId || !runId) return;
+    const body = new FormData();
+    body.append('expected_a01', runId);
+    body.append('upload', input);
+    setBusy(true);
+    try {
+      const result = await api.uploadA01BloodEvidence(studyId, body);
+      setStatus({message: result.message_zh, error: false});
+      setInput(undefined); app.bumpRefresh();
+    } catch (error) { setStatus({message: errorText(error), error: true}); }
+    finally { setBusy(false); }
+  }
+  return <section className="card" id="blood-component-evidence">
+    <h2 style={{ marginTop: 0 }}>入血成分证据</h2>
+        {studyId && runId && <details>
+      <summary>上传入血成分表</summary>
+      <p>Excel 第一行填「入血成分」「文献来源」。可选填「来源库」「来源编号」「PubChem CID」供核对。</p>
+      <input aria-label="入血成分 Excel" type="file" accept=".xlsx" disabled={busy} onChange={e => setInput(e.target.files?.[0])} />
+      <Button disabled={!input} loading={busy} onClick={() => void upload()}>上传证据</Button>
+      {status && <Alert showIcon type={status.error ? 'error' : 'success'} message={status.message} />}
+    </details>}
+    {evidence && <>
+    <p>已关联 {evidence.linked_count} 项 · 新增候选 {evidence.added_count} 项 · 待核 {evidence.pending_count ?? 0} 项</p>
+    <details>
+      <summary>查看成分和来源</summary>
+      <Table rowKey="index" size="small" dataSource={evidence.entries} pagination={{ defaultPageSize: 10 }} scroll={{ x: 760 }} columns={[
+        { title: '成分', dataIndex: 'name', width: 220, filters: [
+          { text: '关联已有成分', value: 'linked' }, { text: '新增候选', value: 'candidate' }, { text: '待核', value: 'pending' },
+        ], onFilter: (value, row) => row.status === value,
+        render: (_, row) => <><strong>{row.name}</strong><div className="small muted">{row.status === 'linked' ? '关联已有成分' : row.status === 'candidate' ? '新增候选' : '待核'}</div></> },
+        { title: 'A01 关联或结构线索', width: 220, render: (_, row) => <>
+          {row.archive_sources.map(item => <div key={`${item.database}:${item.source_id}:${item.compound_id}`} title={item.compound_id}>{item.database} {item.source_id}</div>)}
+          {row.pubchem_cids.map(cid => <div key={cid}><a href={`https://pubchem.ncbi.nlm.nih.gov/compound/${cid}`} target="_blank" rel="noreferrer">PubChem {cid}</a></div>)}
+        </> },
+        { title: '入血证据', render: (_, row) => <>
+          <div>{row.literature} · 原表第 {row.source_rows.join('、')} 行</div>
+          <details><summary>核对依据</summary><p>{row.reason}</p>
+            {row.links.map((link, index) => <div key={link}><a href={link} target="_blank" rel="noreferrer">查看来源 {index + 1}</a></div>)}
+          </details>
+        </> },
+      ]} />
+    </details>
+    </>}
+  </section>;
+}

@@ -66,6 +66,7 @@ KINDS["a06_plan_scoring"] = "按已批准新方案准备执行Vina评分，结�
 KINDS["a01_plan_acquire"] = "按本方案OB/DL获取A01三库原件（不发布）"
 KINDS["a01_plan_publish"] = "按本方案整理三库及HGNC，结果待独立复核"
 KINDS["a05_plan_enrichment"] = "按本方案执行GO/KEGG富集，结果待独立复核"
+KINDS["a05_independent"] = "独立上传基因并执行传统 GO/KEGG 富集"
 KINDS['plan_stage'] = '按已确认方案执行A02/A03/A04阶段，结果待复核'
 KINDS['a03_plan_selection'] = '按本方案生成成分名单，等待独立复核'
 KINDS['a06_plan_preparation_ui'] = '明确执行本批新版结构与配体准备（不评分）'
@@ -398,7 +399,7 @@ class TaskManager:
         if self.settings.science_repair_packages:
             env["MODULEA_SCIENCE_REPAIR_PACKAGES"] = str(self.settings.science_repair_packages)
         for key,name in (('tools_profile','MODULEA_TOOLS_PROFILE'),('font_regular','MODULEA_FONT_REGULAR'),
-                         ('font_bold','MODULEA_FONT_BOLD')):
+                         ('font_bold','MODULEA_FONT_BOLD'),('traditional_source_root','MODULEA_TRADITIONAL_SOURCE_ROOT')):
             if getattr(self.settings,key,None):env[name]=str(getattr(self.settings,key))
         # 日志接口按UTF8读取；显式解释器选项不受Windows默认代码页或父环境覆盖。
         command = [self.settings.science_python, "-X", "utf8", "-m", "modulea", "--runtime-dir", str(self.settings.runtime_dir), "task-run", task_id]

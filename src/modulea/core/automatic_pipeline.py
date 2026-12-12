@@ -482,6 +482,17 @@ def execute(workflow, sid, run_id, *, tools=None, progress=None):
         done={stage:value['stages'][stage] for stage in GRAPH}
     else:
         done = run_graph(GRAPH, stages.run, record)
+        if (stages.plan['mode'] == 'personalized' and done['A03']['state'] == 'blocked'
+                and '疾病基因存在关键身份未决' in done['A02']['reason_zh']):
+            # 两侧任务终止后再整理同批证据。正式身份门仍失败，界面可定位明细。
+            from . import a03_input_review
+            try:
+                prepared = a03_input_review.prepare(workflow, sid)
+            except (ContractError, OSError, KeyError):
+                prepared = False
+            if prepared:
+                done['A03'] = _row('A03', 'blocked', '请在 A03 查看仍需核验的疾病基因身份')
+                record(done['A03'])
     dock=done['A06']
     supplement=None
     if intent.get('a06_exploratory') and dock['state']=='partial':

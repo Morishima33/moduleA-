@@ -14,7 +14,7 @@ def configuration():
         'source_profile':'A02.source_profile.3'}
 
 
-def facts(home,inputs):
+def facts(home,inputs,*,review_preview=False):
     """逐件核验批次原候选和五库原件，重新解析后才调用原标准化算法。"""
     from disease import CONFIG,organize,source_profile,validate_disease
     from hgnc import HgncMap
@@ -86,7 +86,7 @@ def facts(home,inputs):
                 '沿用本批已保存范围决定' if saved!='pending' else 'MeSH编号、首选词或官方同义词精确一致'))
     summary,tables,anomalies=compute(base,mapper,'A02',scopes,False,None,purpose,identity)
     # 新显式协议允许范围未决暂缓；身份未决仍阻断，不改变旧compute/validator。
-    require(not tables['identity_issues'],'疾病基因存在关键身份未决，不能系统交接')
+    require(review_preview or not tables['identity_issues'],'疾病基因存在关键身份未决，不能系统交接')
     record_notes(release_notes, summary, tables)
     tables['scope_system_decisions']=decisions
     tables['scope_decisions_final']=[dict(row,authority_kind='system_validation') for row in tables['scope_decisions_final']]
@@ -94,6 +94,11 @@ def facts(home,inputs):
         handoff_blocked=False,scope_authority='system_validation',**{'暂缓范围组数':sum(row['action']=='deferred' for row in decisions),
         '资料阶段':'本批系统标准化，尚未人工总体复核','身份问题处理':'关键身份全部明确；未决身份不自动略过'})
     anomalies=list(anomalies)+['范围未决项留因暂缓、不纳入本批集合；不标作已排除或人工确认。系统校验不代表人工批准。']
+    if review_preview:
+        summary.update(handoff_blocked=bool(tables['identity_issues']))
+        if summary['handoff_blocked']:
+            summary['身份问题处理']='仅供核验，关键身份未决'
+            summary['资料阶段']='疾病已核实靶点预览，未发布正式结果'
     return summary,tables,anomalies
 
 

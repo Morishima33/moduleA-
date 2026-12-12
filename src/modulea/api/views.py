@@ -538,6 +538,9 @@ class Views:
             "normalization": normalization_info,
             "disease_workflow": disease_navigation(workflow, real, result, normalization_info, state) if module_id == "A02" and not historical and not historical_source_result else None,
         }
+        if module_id == 'A01' and run:
+            from ..core.blood_component_evidence import context as blood_evidence_context
+            response['blood_component_evidence'] = blood_evidence_context(workflow, real, run['run_id'])
         preparation = view.get("trial_preparation") if module_id == "A06_PREP" and not historical else None
         if preparation:
             from .trial_preparation_view import present_context

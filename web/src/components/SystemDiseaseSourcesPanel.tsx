@@ -1,5 +1,5 @@
 // 文件用途：疾病五库原件明确获取与补取；只显示服务端事实，不生成科学结果或复核。
-import {Alert,Button,Checkbox,Collapse,Input,Modal,Select,Skeleton,Table} from 'antd';
+import {Alert,Button,Checkbox,Collapse,Input,Modal,Select,Skeleton,Space,Table} from 'antd';
 import {useEffect,useRef,useState} from 'react';
 import {api,ApiError,errorText} from '../api/client';
 import type {SystemAcquisitionRequest,SystemDiseaseAcquisitionInfo,SystemSourceBindingRequest} from '../api/types';
@@ -9,7 +9,7 @@ import {hrefFor} from '../lib/route';
 import SystemDiseaseManualSources from './SystemDiseaseManualSources';
 
 /** 只在明确点击时提交；旧读取响应忽略，刷新和任务完成不触发获取。 */
-export default function SystemDiseaseSourcesPanel({studyId,compact=false}:{studyId:string;compact?:boolean}){
+export default function SystemDiseaseSourcesPanel({studyId,compact=false,inline=false}:{studyId:string;compact?:boolean;inline?:boolean}){
  const app=useApp();const [info,setInfo]=useState<SystemDiseaseAcquisitionInfo|null>(null);const [error,setError]=useState('');
  const [notice,setNotice]=useState('');const [author,setAuthor]=useState('');const [note,setNote]=useState('');
  const [confirmed,setConfirmed]=useState(false);const [saving,setSaving]=useState(false);const [tick,setTick]=useState(0);
@@ -22,7 +22,7 @@ export default function SystemDiseaseSourcesPanel({studyId,compact=false}:{study
   setInfo(value);setError('');setSelected(old=>value.requests.some(r=>r.request_id===old)?old:value.requests[value.requests.length-1]?.request_id);
  }).catch(e=>{if(current){setInfo(null);setError(errorText(e));setConfirmed(false);}});return()=>{current=false;};
  },[studyId,app.refreshTick,tick]);
- const previous=compact?info?.requests.filter(r=>r.plan_id===info.expected_plan_id&&
+ const previous=compact||inline?info?.requests.filter(r=>r.plan_id===info.expected_plan_id&&
   r.request.expected_a00===info.expected_a00).pop():info?.requests.find(r=>r.request_id===selected);
  const disabled=saving||!!info?.busy;
  /** 原请求编号在网络异常后保留，版本冲突只刷新；HTTP仍在服务端再次预检。 */
@@ -36,9 +36,10 @@ export default function SystemDiseaseSourcesPanel({studyId,compact=false}:{study
   finally{setSaving(false);}
  }
  /** 当前方案明确开始，不接受客户端疾病词、来源地址或通过标记。 */
- function start(){if(!info?.enabled||!confirmed||!info.expected_a00||!info.expected_plan_id||disabled)return;
+ function start(){if(!info?.enabled||(!inline&&!confirmed)||!info.expected_a00||!info.expected_plan_id||disabled)return;
   const content={expected_a00:info.expected_a00,expected_plan_id:info.expected_plan_id,expected_input_hash:info.expected_input_hash,
-   author:author.trim(),note:note.trim(),confirmed:true as const};const signature=JSON.stringify(content);
+   author:inline?'网页操作者':author.trim(),note:inline?'按当前研究方案获取或核验疾病原件，复用已归档来源。':note.trim(),
+   confirmed:true as const};const signature=JSON.stringify(content);
   if(request.current.signature!==signature)request.current={signature,id:'diseaseacqreq_'+crypto.randomUUID().replace(/-/g,'')};
   void submit({...content,request_id:request.current.id});
  }
@@ -61,6 +62,17 @@ export default function SystemDiseaseSourcesPanel({studyId,compact=false}:{study
    <p>本次发布说明：{content.note}</p>
    <p>候选记录不是标准化疾病基因集合。本次不批准结果、不启动标准化或下游计算；下一步由明确执行批次处理。</p></>,
    okText:'确认发布疾病候选',cancelText:'取消',onOk:()=>submitPublication(body)});
+ }
+ if(inline){
+  if(info&&(!info.supported||info.historical_candidate))return null;
+  const blockers=previous?.display_sources.filter(row=>row.state==='failed'||row.state==='missing')??[];
+  const result=blockers.length?blockers.map(row=>`${row.database} ${row.reason_zh}`).join('，'):previous?.state_label_zh;
+  const status=error||(info?.busy?'后台处理中':info?.blockers.join('，'))||result||notice;
+  return <Space wrap>
+   <Button type="primary" loading={saving} disabled={!info?.enabled||disabled} onClick={start}>开始后台获取</Button>
+   {status&&<span role="status" className="small muted">{status}</span>}
+   {error&&!info&&<Button size="small" onClick={()=>setTick(n=>n+1)}>刷新资料状态</Button>}
+  </Space>;
  }
  if(compact)return <section className="card stack" aria-label="疾病资料">
   <h3>疾病五库</h3>

@@ -106,7 +106,7 @@ def a05(workflow,m,batch,plan,batch_ref):
         'log':log,'outcome':'success' if any(tables[group.lower()+'_significant'] for group in science.groups(plan['plan'])) else 'empty'}
 
 
-def a02(workflow,m,batch,plan,batch_ref):
+def a02(workflow,m,batch,plan,batch_ref,*,review_preview=False):
     """消费授权时绑定的原始五库候选，同本批三库映射重新标准化。"""
     if batch.get('identity_exception_file'):
         require(batch.get('disease_source_protocol')=='A02.system_source_reuse.3','身份例外只支持明确历史五库来源')
@@ -117,7 +117,7 @@ def a02(workflow,m,batch,plan,batch_ref):
         return compute(workflow,m,batch,plan,batch_ref)
     if batch.get('disease_source_protocol')=='A02.system_source_reuse.2':
         from science_modules.a02.system_normalization_collection import compute
-        return compute(workflow,m,batch,plan,batch_ref)
+        return compute(workflow,m,batch,plan,batch_ref,review_preview=review_preview)
     if batch.get('disease_source_protocol')=='A02.system_source_reuse.1':
         from science_modules.a02.system_normalization_reuse import compute
         return compute(workflow,m,batch,plan,batch_ref)
@@ -134,7 +134,7 @@ def a02(workflow,m,batch,plan,batch_ref):
         'base_result':deepcopy(original['result_file']),'mapping':deepcopy(batch['mapping']),
         'a01_result':deepcopy(m['runs'][a01]['result_file']),
         'intake_result':deepcopy(m['runs'][batch['request']['expected_a00']]['result_file'])}
-    summary,tables,anomalies=facts(home,inputs)
+    summary,tables,anomalies=facts(home,inputs,review_preview=review_preview)
     return inputs,configuration(),summary,tables,anomalies,[batch['plan_file'],inputs['base_run'],inputs['base_result'],
         inputs['a01_result'],inputs['intake_result'],inputs['mapping']['mapping_file'],*inputs['mapping']['identity_evidence_files'],
         *workflow.result(m,rid)['sources']]
