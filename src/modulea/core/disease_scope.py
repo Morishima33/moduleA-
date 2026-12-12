@@ -37,7 +37,18 @@ def review_scope(workflow, sid, payload):
     result = workflow.result(manifest, payload["expected_run"])
     info = context(workflow, manifest, result, True)
     batch = validate_submission(info, payload)
-    return run_disease(workflow, sid, payload["expected_a00"], payload["expected_run"], [], "全表疾病范围复核：" + payload["note"].strip(), scope_change=batch)
+    from .a02_batch import latest
+    record = latest(workflow, manifest)
+    if record and record['remaining']:
+        saved = {r['scope_id']: r['scope'] for r in info['items']}
+        require(all(d['scope'] != 'pending' and saved[d['scope_id']] in ('pending', d['scope']) for d in batch),
+                '请一次确认所有争议条目，并保留已处理范围')
+        # 核对全表后只记录本次实际人工判断，避免把既有系统决定误标成人工复核。
+        batch = [d for d in batch if saved[d['scope_id']] == 'pending']
+    if record and workflow.run(manifest, payload['expected_run'])['config']['version'] == 'A02.system_collection.1':
+        from .system_disease_publication import amend_scope
+        return amend_scope(workflow, sid, payload['expected_run'], batch)
+    return run_disease(workflow, sid, payload["expected_a00"], payload["expected_run"], [], "全表疾病范围复核：" + payload["note"].strip(), scope_change=batch, pending_review=bool(record and record['remaining']))
 
 
 def validate_submission(info, payload):

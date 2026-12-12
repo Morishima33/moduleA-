@@ -46,6 +46,29 @@ class SystemDiseasePublicationTests(unittest.TestCase):
         for name,digest in files.items():self.assertEqual(hashlib.sha256((home/name).read_bytes()).hexdigest(),digest)
         for ref in build_trace(self.w,self.sid,include_data=True)['files']:verified_file(home,ref)
 
+    def test_system_scope_review_preserves_originals_and_proof(self):
+        result = self.publish()
+        before = self.w.load(self.sid)
+        groups = result['tables']['scope_groups']
+        pending = [r for r in groups if r['scope']=='pending']
+        self.assertTrue(pending)
+        changes = [dict(scope_id=r['scope_id'], scope='outside', reviewer='隔离测试', note='核验来源')
+                   for r in pending]
+        reviewed = publication.amend_scope(self.w,self.sid,result['run_id'],changes)
+        m = self.w.load(self.sid)
+        self.assertEqual(m['reviews'],before['reviews'])
+        self.assertTrue(self.w.active(m,reviewed['run_id']))
+        self.assertEqual(self.w.result(m,result['run_id']),result)
+        run = self.w.run(m,reviewed['run_id'])
+        self.assertEqual(run['config']['version'], publication.VERSION)
+        self.assertTrue(all(r['scope']!='pending' for r in reviewed['tables']['scope_groups']))
+        with self.assertRaises(ContractError):
+            publication.amend_scope(self.w,self.sid,result['run_id'],changes)
+        forged = deepcopy(run['inputs'])
+        forged['scope_updates'][0]['before']='wrong'
+        with self.assertRaises(ContractError):
+            science.facts(self.w.location(self.sid),forged)
+
     def test_unknown_fields_stale_hash_unconfirmed_and_wrong_record_never_publish(self):
         for change in ({'confirmed':False},{'passed':True},{'datasets':[]},{'expected_input_hash':'stale'},{'expected_record_sha256':'wrong'}):
             with self.subTest(change=change),self.assertRaises(ContractError):

@@ -76,6 +76,11 @@ def execute(workflow, sid, payload, *, progress, new_workflow=None):
     a02_version = workflow.run(m, current_a02)['config'].get('version') if current_a02 else None
     modern_disease = a02_version in (None, 'A02.system_collection.1',
                                     'A02.system_normalization.3', 'A02.system_normalization.6', 'A02.a03_input_review.1')
+    if a02_version == 'A02.collect.2' and draft['plan']['mode'] == 'personalized':
+        from ..core.a02_batch import execute as scope_batch
+        record = scope_batch(workflow, sid, progress=lambda n,total: progress(f'A02 · 核验疾病范围 {n}/{total}'))
+        if record and record['remaining']:
+            return f"请在 A03 一次确认 {record['remaining']} 组有争议的疾病条目"
     if draft['plan']['mode'] == 'personalized' and modern_disease and not m.get('current_analysis_plan_identity_exception'):
         return execute_parallel(new_workflow or (lambda: type(workflow)(workflow.root)), sid, payload, progress=progress)
 
@@ -198,6 +203,10 @@ def execute_parallel(new_workflow, sid, payload, *, progress, authorize=None, on
                     binding = publication.info(workflow, check(), aid)
                     require(binding['enabled'], '；'.join(binding['blockers']))
                     workflow.publish_analysis_plan_system_disease_candidates(sid, request('diseasepublishreq', binding['request'], '整理疾病候选'))
+                from ..core.a02_batch import execute as scope_batch
+                record = scope_batch(workflow, sid, progress=lambda n,total: progress(f'A02 · 核验疾病范围 {n}/{total}'))
+                if record and record['remaining']:
+                    return f"请在 A03 一次确认 {record['remaining']} 组有争议的疾病条目"
                 system_pipeline.required_inputs(workflow, check())
 
             progress('计算 ' + stage)
@@ -222,6 +231,8 @@ def execute_parallel(new_workflow, sid, payload, *, progress, authorize=None, on
                 messages.append(job.result())
             except Exception as error:
                 failures.append(stage + ' · ' + str(error))
+    if not failures and any(message.startswith('请在 A03 一次确认') for message in messages):
+        return '；'.join(messages)
     if not failures or all(reason.startswith('A02 · 疾病基因存在关键身份未决') for reason in failures):
         from ..core import a03_input_review
         latest = workflow.load(sid)

@@ -241,7 +241,7 @@ def legacy_sources(root):  # 显式导入项目内固定COPD历史快照，不�
         result.append(dict(metadata(dict(item, name=path.name)), data=path.read_bytes()))  # 保留原字节，不自动标准化。
     return result  # 网页必须明确确认本研究为COPD后才可导入。
 
-def run_disease(workflow, study_id, expected_a00, expected_a02, updates, reason, scope_change=None, profile_version=None):  # 获取、上传、范围复核共用一个版本入口。
+def run_disease(workflow, study_id, expected_a00, expected_a02, updates, reason, scope_change=None, profile_version=None, *, automatic_scope=None, pending_review=False):  # 获取、上传、范围复核共用一个版本入口。
     require(isinstance(reason, str) and reason.strip(), "请填写本次资料更新或复核原因")  # 每次版本变化可追溯。
     require(len({item["database"] for item in updates}) == len(updates), "一次更新不能提供同库多份竞争资料")  # 同库替换必须明确。
     with write_lock(workflow.root):  # 锁内固定上游、当前来源和复核决定。
@@ -276,7 +276,14 @@ def run_disease(workflow, study_id, expected_a00, expected_a02, updates, reason,
             batch = scope_change if isinstance(scope_change, list) else [scope_change]  # 保留原单条入口兼容性。
             ids = [change.get("scope_id") for change in batch]  # 校验重复及遗漏。
             require(len(ids) == len(set(ids)), "批次含重复范围条目")  # 防止重复决定覆盖。
-            if isinstance(scope_change, list):  # 全表提交必须覆盖当前全部条目。
+            if automatic_scope:
+                automatic_scope[0](manifest)
+                pending_ids = {g["scope_id"] for g in groups if g["scope"] == "pending"}
+                require(set(ids) <= pending_ids, "系统只能更新仍待核验的范围")
+            elif pending_review:
+                require(set(ids) == {g["scope_id"] for g in groups if g["scope"] == "pending"}
+                        and all(d["scope"] != "pending" for d in batch), "争议条目必须一次全部核对")
+            elif isinstance(scope_change, list):  # 全表提交必须覆盖当前全部条目。
                 require(set(ids) == valid_ids, "全表范围条目不完整或已改变，请刷新")  # 不把筛选后的局部当作全量。
             from source_identity import validate_source_identity
             for change in batch:  # CLI、旧网页和新网页同样禁止把错疾病来源纳入本病。
@@ -310,6 +317,8 @@ def run_disease(workflow, study_id, expected_a00, expected_a02, updates, reason,
         write_json(source_path, inputs)  # inputs原运行快照不覆盖，来源清单含实际归档引用。
         sources = [item["source_record"] for item in inputs["datasets"]] + [file_record(root, source_path, "source_manifest")]  # 所有原始文件均参与验证。
         result = workflow._finish(manifest, run["run_id"], summary, tables, anomalies, outcome, sources=sources)  # 发布候选及异常，不自动通过。
+        if automatic_scope:
+            automatic_scope[1](manifest)
         workflow.save(manifest)  # 最后发布完整当前指针。
         return result  # 网页从磁盘读取已保存事实。
 

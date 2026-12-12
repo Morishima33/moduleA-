@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from http.client import HTTPException
 import json
 import os
+import re
 from urllib.parse import urlsplit
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, HTTPRedirectHandler, Request, build_opener
@@ -13,6 +14,9 @@ from mesh_identity import validate_mesh_identity
 from storage import read_json, verified_file
 
 MAX_ROWS = 20
+BATCH_ROWS = 10
+BATCH_TIMEOUT_SECONDS = 25
+BATCH_COMPLETION_TOKENS = 5600
 MAX_RESPONSE_BYTES = 128 * 1024
 LABELS = {'pending': '证据不足', 'direct': '可能是本病', 'subtype': '可能是疾病亚型', 'outside': '可能超出本病范围'}
 PROMPT = (
@@ -21,6 +25,17 @@ PROMPT = (
     '可用分类为 pending（待核验）、direct（可能是同一疾病）、subtype（可能是亚型）、outside（可能超出范围）。'
     '不得编造出处、编号或引用。仅输出 JSON 对象，键 suggestions，对应数组。'
     '每个输入 id 正好返回一次，字段严格为 id、suggestion、reason_zh。理由用中文，最多120字。'
+)
+BATCH_PROMPT = PROMPT + (
+    '后台初核采用保守标准。只有能从两个疾病名称明确解释为互不相关的具体疾病时，才返回 outside。'
+    '上位概念、亚型、同义名称、相关表型、并发症、常见共病、易混淆疾病、合并条目及可能有关的条目均不得判 outside。'
+    'outside 的理由必须逐字引用研究 MeSH 首选词和来源疾病名称，并说明具体的区别依据。'
+)
+VERIFY_PROMPT = PROMPT + (
+    '请独立复核。先核查来源名称是否可能是研究疾病的同义词、亚型、上位概念、相关表型、并发症、'
+    '常见共病或易混淆疾病，并检查条目是否包含多个概念；如可能存在上述情况，不得判 outside。'
+    '仅当给出的名称足以确认是明确互不相关的具体疾病，才返回 outside。'
+    'outside 的理由必须逐字引用研究 MeSH 首选词和来源疾病名称，并说明具体的区别依据。'
 )
 
 
@@ -69,12 +84,19 @@ def _source_links(workflow, sid, result, databases):
     return links
 
 
-def context(workflow, sid):
+def _eligible(row):
+    return (row['database'] in SUPPORTED_DATABASES
+            and (row['disease_term'].strip() or row['disease_id'].strip())
+            and len(row['disease_term']) <= 300 and len(row['disease_id']) <= 120)
+
+
+def context(workflow, sid, *, all_rows=False):
     """读取已核疾病身份和当前未决范围。明确决定和规则已核条目不进入模型。"""
     manifest = workflow.load(sid)
     a00, a02 = (manifest['current'].get(stage) for stage in ('A00', 'A02'))
-    if (manifest.get('trashed') or not a00 or not a02 or not workflow.approved(manifest, a00)
-            or not workflow.active(manifest, a02)):
+    if manifest.get('trashed') or not a00 or not a02 or not workflow.active(manifest, a02):
+        return None
+    if not workflow.approved(manifest, a00) and workflow.run(manifest, a02)['config']['version'] != 'A02.system_collection.1':
         return None
     plans = workflow._analysis_plan_records(manifest)
     if not plans or plans[-1]['expected_a00'] != a00 or plans[-1]['plan']['mode'] != 'personalized':
@@ -100,9 +122,7 @@ def context(workflow, sid):
         pending = [row for row in tables.get('scope_groups', []) if row['scope'] == 'pending'
                    and row['disease_id'].strip().casefold() != mesh['mesh_id'].casefold()
                    and row['disease_term'].strip().casefold() not in official_terms]
-    selected = [row for row in pending if row['database'] in SUPPORTED_DATABASES
-                and (row['disease_term'].strip() or row['disease_id'].strip())
-                and len(row['disease_term']) <= 300 and len(row['disease_id']) <= 120][:MAX_ROWS]
+    selected = pending if all_rows else [row for row in pending if _eligible(row)][:MAX_ROWS]
     links = _source_links(workflow, sid, result, {row['database'] for row in selected})
     rows = [{key: row[key] for key in ('scope_id', 'database', 'disease_term', 'disease_id')}
             | {'source_url': links.get(row['database'])} for row in selected]
@@ -148,7 +168,8 @@ FAILURES = {
 }
 
 
-def request_suggestions(config, bound, diagnostics=None, *, opener=None):
+def request_suggestions(config, bound, diagnostics=None, *, opener=None, prompt=PROMPT,
+                        timeout=10, completion_tokens=3200):
     """只发送提示所需字段；逐项核对响应后再与本地证据合并。"""
     def fail(code):
         if diagnostics is not None:
@@ -162,14 +183,14 @@ def request_suggestions(config, bound, diagnostics=None, *, opener=None):
     data = {'identity': {'mesh_id': identity['mesh_id'], 'preferred_term': identity['preferred_term'],
                          'entry_terms': [term[:180] for term in identity['entry_terms'][:40]]}, 'rows': prompt_rows}
     request = Request(config.url, data=json.dumps({
-        'model': config.model, 'messages': [{'role': 'system', 'content': PROMPT},
+        'model': config.model, 'messages': [{'role': 'system', 'content': prompt},
                                             {'role': 'user', 'content': json.dumps(data, ensure_ascii=False)}],
-        'max_completion_tokens': 3200, 'stream': False,
+        'max_completion_tokens': completion_tokens, 'stream': False,
     }, ensure_ascii=False).encode('utf-8'), headers={'Content-Type': 'application/json', 'Accept': 'application/json',
                                                     'Authorization': 'Bearer ' + config.key}, method='POST')
     try:
         send = opener or build_opener(ProxyHandler({}), _NoRedirect()).open
-        with send(request, timeout=10) as response:
+        with send(request, timeout=timeout) as response:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
             if response.status != 200:
                 return fail('http')
@@ -206,3 +227,88 @@ def request_suggestions(config, bound, diagnostics=None, *, opener=None):
     if len(by_id) != len(rows):
         return fail('invalid_response')
     return [row | by_id[index] for index, row in enumerate(rows, 1)]
+
+
+def _name_tokens(term):
+    return re.findall(r'[^\W_]+', term.casefold())
+
+
+def _could_exclude(row, identity):
+    term = row['disease_term'].strip()
+    tokens = _name_tokens(term)
+    if (not term or not tokens or not row.get('source_url') or not any(c.isalpha() for c in term)
+            or row['disease_id'].strip().casefold() == identity['mesh_id'].casefold()
+            or re.search(r'[/,，;；、|&+]|\b(?:and|or|with|associated|related)\b|相关|伴随|合并', term, re.I)):
+        return False
+    name = ' ' + ' '.join(tokens) + ' '
+    for term in [identity['preferred_term'], *identity['entry_terms']]:
+        official = ' ' + ' '.join(_name_tokens(term)) + ' '
+        if official.strip() and (official in name or name in official):
+            return False
+    return True
+
+
+def _outside_evidence(advice, row, identity):
+    if advice['suggestion'] != 'outside':
+        return False
+    reason = advice['reason_zh'].casefold()
+    for term in (row['disease_term'], identity['preferred_term']):
+        term = term.strip().casefold()
+        if term not in reason:
+            return False
+        reason = reason.replace(term, '')
+    if re.search(r'可能|疑似|无法|不确定|待核|证据不足|信息不足|缺少依据|不能排除|仅凭', reason):
+        return False
+    details = re.sub(r'来源条目|研究疾病|疾病名称|不同疾病|并非|不属于|互不相关|没有关系|同义词|亚型|并发症|共病|排除|本病|范围', '', reason)
+    return len(re.findall(r'[\u4e00-\u9fff]', details)) >= 12
+
+
+def _pending(row, reason):
+    return row | {'suggestion': 'pending', 'label_zh': LABELS['pending'], 'reason_zh': reason}
+
+
+def _batch_suggestions(bound, rows, config, prompt):
+    diagnostics = {}
+    advice = request_suggestions(config, bound | {'rows': rows}, diagnostics, prompt=prompt,
+                                 timeout=BATCH_TIMEOUT_SECONDS, completion_tokens=BATCH_COMPLETION_TOKENS)
+    reason = FAILURES.get(diagnostics.get('reason_code'), '模型服务未返回可用建议')
+    return advice or [_pending(row, reason + '，需结合来源原件核验。') for row in rows]
+
+
+def batch_review(bound, config, *, progress=None):
+    """核验全部待核组。仅有两次盲审及本地证据支持的条目可自动排除。"""
+    rows, identity = bound['rows'], bound['identity']
+    reviewed = []
+    for offset in range(0, len(rows), BATCH_ROWS):
+        batch = rows[offset:offset + BATCH_ROWS]
+        indexes = [index for index, row in enumerate(batch) if config and _eligible(row)]
+        reason = '来源疾病条目缺少可提交的名称或编号，或超出模型输入限制。' if config else '模型服务未配置，需查阅来源原件。'
+        advice = [_pending(row, reason) for row in batch]
+        if indexes:
+            first = _batch_suggestions(bound, [batch[index] for index in indexes], config, BATCH_PROMPT)
+            for index, item in zip(indexes, first):
+                advice[index] = item
+        candidates = []
+        for index, (row, item) in enumerate(zip(batch, advice)):
+            if item['suggestion'] != 'outside':
+                continue
+            if _could_exclude(row, identity) and _outside_evidence(item, row, identity):
+                candidates.append(index)
+            else:
+                advice[index] = _pending(row, '初核提示可能超出范围，尚缺足以自动排除的证据。' + item['reason_zh'])
+        excluded = set()
+        if candidates:
+            second = _batch_suggestions(bound, [batch[index] for index in candidates], config, VERIFY_PROMPT)
+            for index, confirmation in zip(candidates, second):
+                row, initial = batch[index], advice[index]
+                reason = '初核：' + initial['reason_zh'] + '；独立复核：' + confirmation['reason_zh']
+                if _outside_evidence(confirmation, row, identity):
+                    excluded.add(index)
+                    advice[index] = initial | {'reason_zh': reason, 'label_zh': '两次核验均判定超出范围'}
+                else:
+                    advice[index] = _pending(row, '两次核验未取得一致且充分的排除证据。' + reason)
+        reviewed.extend(row | item | {'auto_exclude': index in excluded}
+                        for index, (row, item) in enumerate(zip(batch, advice)))
+        if progress is not None:
+            progress(len(reviewed), len(rows))
+    return reviewed

@@ -130,6 +130,8 @@ export const api = {
     request<import('./types').A02ScopeAdvice>('GET', `/studies/${sid}/analysis-plan/a02-scope-advice`),
   requestA02ScopeAdvice: (sid: string, expected_input_hash: string) =>
     request<import('./types').A02ScopeAdvice>('POST', `/studies/${sid}/analysis-plan/a02-scope-advice`, { expected_input_hash }),
+  requestA02ScopeBatch: (sid: string, expected_input_hash: string) =>
+    request<{ task: Task; message_zh: string }>('POST', `/studies/${sid}/analysis-plan/a02-scope-batch`, { expected_input_hash }),
 
   a01PendingInputs: (sid: string) => request<import('./types').A01PendingInputsInfo>('GET', `/studies/${sid}/modules/A01/pending-inputs`),
   uploadA01BloodEvidence: (sid: string, body: FormData) =>

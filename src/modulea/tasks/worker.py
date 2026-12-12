@@ -131,6 +131,20 @@ def run_normalization(settings: Settings, task: dict, manager: TaskManager) -> s
     return message
 
 
+def scope_batch(settings, task, manager, expected=None):
+    from ..core.a02_batch import execute
+    def progress(done, total):
+        manager.update(task['task_id'], progress={'step_zh': f'核验疾病范围 {done}/{total}', 'done': done, 'total': total})
+    record = execute(full_workflow(settings.data_root), task['study_id'], expected=expected, progress=progress)
+    if not record:
+        return ''
+    return f"自动排除 {record['excluded']} 组，剩余 {record['remaining']} 组待确认。"
+
+
+def run_a02_scope_batch(settings, task, manager):
+    return scope_batch(settings, task, manager, json.loads(task['payload'])['expected_input_hash'])
+
+
 def run_a02_scope_review(settings: Settings, task: dict, manager: TaskManager) -> str:
     """沿用统一范围批次入口，不代签研究复核。"""
     from ..core.disease_scope import review_scope
@@ -845,6 +859,7 @@ def run_system_disease_publication(settings,task,manager):
     return '疾病候选已归档：'+result['run_id']+'，原始候选记录数 '+str(result['summary']['候选记录数'])+'；未批准科研结果，未自动标准化或启动A03。'
 
 
+HANDLERS['a02_scope_batch'] = run_a02_scope_batch
 HANDLERS['plan_system_disease_publication']=run_system_disease_publication
 HANDLERS["a06_plan_pocket_review"] = run_a06_plan_preparation
 HANDLERS["a06_plan_reference_review"] = run_a06_plan_reference_review
@@ -910,6 +925,9 @@ def run_task(settings: Settings, task_id: str) -> int:
         return 1
     try:
         text = HANDLERS[task["kind"]](settings, task, manager)
+        if task["kind"] in {"a02_sources_retry", "plan_system_disease_publication"} or (
+                task["kind"] == "source_upload" and json.loads(task["payload"])["module_id"] == "A02"):
+            text += scope_batch(settings, task, manager)
         manager.finish(task_id, "succeeded", message_zh=text)
         return 0
     except ModuleNotFoundError as error:  # 科学依赖缺失：说明缺什么、怎么处理

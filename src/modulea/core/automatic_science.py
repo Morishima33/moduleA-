@@ -184,10 +184,12 @@ class Stages:
             return self._guard(candidate), {'basis': '按已登记的一次自动执行授权接续',
                                             'reviewer': '后台自动执行', 'automation_file': self.ref}
 
-        execute_parallel(self._workflow, self.sid,
+        message = execute_parallel(self._workflow, self.sid,
                          {'run_id': self.intent['a00'], 'plan_id': self.intent['plan_id'],
                           'authorization_id': self.intent['run_id']},
                          progress=self.progress, authorize=authorize, only=stage)
+        if stage == 'A02' and message and message.startswith('请在 A03 一次确认'):
+            return _row(stage, 'blocked', message)
         return self._result(workflow, stage, self._guard(workflow)['current'][stage])
 
     def _reuse(self, workflow, manifest, stage):

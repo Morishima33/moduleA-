@@ -11,7 +11,7 @@ import { stateStyle, taskColor } from '../lib/theme';
 import { StatusPill } from './common';
 import DataTabs from './DataTabs';
 import StageAction from './StageAction';
-import IntersectionInputReview, { DiseaseScopeAdvice } from './IntersectionInputReview';
+import IntersectionInputReview, { DiseaseScopeAdvice, useDiseaseScopeAdvice } from './IntersectionInputReview';
 import DockingCandidates from './DockingCandidates';
 import CompoundSelection from './CompoundSelection';
 import DockingMatrix from './DockingMatrix';
@@ -82,11 +82,15 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
   studyId: string; view: ModuleView; reviewSlot?: ReactNode; downstreamSlot?: ReactNode; intersectionViews?: ModuleView[];
 }) {
   const [keggPending, setKeggPending] = useState(false); // 本地未保存勾选只控制旧图可见性。
-  const [adviceOpen, setAdviceOpen] = useState(false);
   const [scopeDirty, setScopeDirty] = useState(false); // 仅阻止使用未保存的本页范围继续核查。
   const [identityEvidenceOpen, setIdentityEvidenceOpen] = useState(false); // 打开证据区后再挂载补查组件。
   const [enrichmentNavigation, setEnrichmentNavigation] = useState(0); // 仅展开显示区，不确认清单。
   const app = useApp(); // 全局上下文（打开任务面板）
+  const showScopeAdvice = !view.historical && view.module.module_id === 'A02' && !!view.disease_scope;
+  const scopeAdvice = useDiseaseScopeAdvice(studyId, showScopeAdvice ? view.run?.run_id : undefined);
+  const autoScopeState = scopeAdvice.advice?.auto_state;
+  const autoScopeActive = (autoScopeState && autoScopeState !== 'idle') || scopeAdvice.loading;
+  const showManualScope = !showScopeAdvice || (!autoScopeActive && (!!scopeAdvice.advice || !!scopeAdvice.error));
   if (view.trial_preparation && !view.historical) {
     return <div className="stack"><StageAction view={view}/><TrialPreparation info={view.trial_preparation} label={view.state.label_zh}
       guide={view.operation_guide && <ModuleOperationGuide studyId={studyId} moduleId={view.module.module_id} info={view.operation_guide}/>}/>
@@ -234,13 +238,14 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
       {/* 待核验事项紧接标题；证据直接展开，不藏在结果末尾。 */}
       {!view.historical && !oldIntersection && <div id="module-focus"><FocusSection items={view.focus} evidence={sp.ppi_identity ? <IdentityReview studyId={studyId} view={view} data={sp.ppi_identity} /> : undefined} /></div>}
       {m.module_id === 'A02' && !view.historical && view.source_uploads && <SourceUploads studyId={studyId} moduleId={m.module_id} info={view.source_uploads} />}
-      {!view.historical && m.module_id === 'A02' && view.disease_scope && <details className="card" id="disease-ai-advice" onToggle={e => setAdviceOpen(e.currentTarget.open)}>
-        <summary>AI 辅助判断疾病范围</summary>
-        {adviceOpen && <DiseaseScopeAdvice key={view.run?.run_id + ':' + app.refreshTick} studyId={studyId}
-          busy={scopeDirty || view.tasks.some(t => t.state === 'running' || t.state === 'queued')} />}
-        {scopeDirty && <p>先保存范围修改，再请求建议。</p>}
-      </details>}
-      {view.disease_scope && <DiseaseScopeReview key={view.run?.run_id} studyId={studyId} info={view.disease_scope} onDirtyChange={setScopeDirty} />}
+      {showScopeAdvice && <section className="card" id={showManualScope ? 'disease-ai-advice' : 'disease-scope-review'}>
+        <h2>疾病范围后台核验</h2>
+        <DiseaseScopeAdvice studyId={studyId} model={scopeAdvice}
+          busy={scopeDirty || view.tasks.some(t => t.state === 'running' || t.state === 'queued')} />
+        {scopeDirty && <p>启动前请保存范围修改。</p>}
+      </section>}
+      {view.disease_scope && showManualScope && <DiseaseScopeReview key={`${view.disease_scope.expected_run}:${view.disease_scope.expected_staging}`}
+        studyId={studyId} info={view.disease_scope} onDirtyChange={setScopeDirty} />}
       {view.normalization && <NormalizationReview key={'normalization-' + view.run?.run_id + (view.normalization.preview?.stamp || '')} studyId={studyId} info={view.normalization} scopeDirty={scopeDirty} />}
       {view.historical && sp.ppi_identity && <section className="card"><h2>历史身份问题清单（只读）</h2><IdentityReview studyId={studyId} view={view} data={sp.ppi_identity} /></section>}
       {!sp.ppi_identity && view.identity_plan?.latest && <section className="card"><h2>身份核验方案与应用结果</h2><IdentityPlanStatus info={view.identity_plan} /></section>}

@@ -136,6 +136,7 @@ class App:
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/system-validations", self.get_plan_system_validations),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/system-validations/execute", self.post_plan_system_validation),
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/a02-scope-advice", self.get_a02_scope_advice),
+            ("POST", rf"/api/v1/studies/{ID}/analysis-plan/a02-scope-batch", self.post_a02_scope_batch),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/a02-scope-advice", self.post_a02_scope_advice),
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/supplemental-targets", self.get_supplemental_targets),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/supplemental-targets", self.post_supplemental_targets),
@@ -381,6 +382,10 @@ class App:
     def get_a02_scope_advice(self, req, sid):
         from .a02_ai import info
         return info(self, req, sid)
+
+    def post_a02_scope_batch(self, req, sid):
+        from .a02_ai import submit_batch
+        return submit_batch(self, req, sid)
 
     def post_a02_scope_advice(self, req, sid):
         from .a02_ai import suggest
@@ -1454,8 +1459,16 @@ class App:
         """保存完整范围决定，来源身份不符不能纳入本病。"""
         from ..core.disease_scope import validate_submission
         body = req.json()
-        self._source_versions(req, study_id, "A02", body)
+        from ..core import a02_batch
+        workflow = self.kernel.read_workflow()
+        manifest = workflow.load(study_id)
+        record = a02_batch.latest(workflow, manifest)
         info = self.views.module(study_id, "A02").get("disease_scope")
+        if record and record['remaining'] and info:
+            if any(body.get(k, "") != info[k] for k in ("expected_a00", "expected_run", "expected_staging")):
+                raise ApiError(409, "STALE_VERSION", "当前范围已改变，请刷新")
+        else:
+            self._source_versions(req, study_id, "A02", body)
         if not info or not info["enabled"]:
             raise ApiError(409, "GATE_BLOCKED", "当前范围条目不可核验，请刷新")
         validate_submission(info, body)

@@ -50,11 +50,29 @@ def facts(home,inputs):
     require(plan['study_id']==intake['study_id']==m['study_id'] and plan['expected_a00']==intake['run_id']==request['request']['expected_a00']
         and inputs['intake_result']==request['binding']['run_files'][intake['run_id']]['result_file'],'疾病候选不是同登记实际来源')
     expected=source_manifest(w,m,inputs['acquisition_record'],record,request)
-    source=read_json(verified_file(home,inputs['source_manifest']));require(fingerprint(source)==fingerprint(expected),'疾病候选原件或范围决定与原获取不同')
+
     datasets=[]
-    for item in source['datasets']:
+    for item in expected['datasets']:
         raw=verified_file(home,item['source_record']).read_bytes();require(hashlib.sha256(raw).hexdigest()==item['sha256'],'候选来源SHA不同')
         datasets.append(dict(item,data=raw))
+    for update in inputs.get('scope_updates',[]):
+        from source_identity import validate_source_identity
+        require(update['before']==fingerprint(expected) and update['kind'] in ('system','review'),'范围核验原件不一致')
+        groups=organize(datasets,expected['scope_decisions'],expected['source_profile']['databases'],
+                        expected['source_profile']['version'])[1]['scope_groups']
+        pending={r['scope_id']:r for r in groups if r['scope']=='pending'}
+        ids=[r['scope_id'] for r in update['rows']]
+        require(ids and len(ids)==len(set(ids)) and set(ids)<=pending.keys()
+                and (update['kind']=='system' or set(ids)==pending.keys()),'范围增量与待核条目不符')
+        for row in update['rows']:
+            require(row['scope'] in ('direct','outside','subtype') and row['reviewer'].strip() and row['note'].strip(),
+                    '范围决定或依据不完整')
+            if row['scope']=='direct':
+                item=next(d for d in datasets if d['database']==pending[row['scope_id']]['database'])
+                validate_source_identity(intake['summary'],item,item['data'])
+        expected['scope_decisions'].extend(update['rows'])
+    source=read_json(verified_file(home,inputs['source_manifest']))
+    require(fingerprint(source)==fingerprint(expected),'疾病候选原件或范围决定与原获取不同')
     summary,tables,anomalies=organize(datasets,source['scope_decisions'],source['source_profile']['databases'],source['source_profile']['version'])
     require(all(row['availability'] in ('已有候选资料，待核验','已查询但0条精确记录') for row in tables['source_summary']),
         '缺失或失败库不能作为有效空库发布')

@@ -56,12 +56,13 @@ class A02AdviceTest(unittest.TestCase):
                        'sources': [file_record(self.home, source_index, 'source_manifest')]}
         self.manifest = {'current': {'A00': 'a00', 'A02': 'a02'}}
         self.workflow = SimpleNamespace(
-            load=lambda sid: self.manifest, approved=lambda m, run: True, active=lambda m, run: True,
+            run=lambda m, rid: {'config': {'version': 'A02.collect.2'}, 'artifact_id': rid},
+            latest_review=lambda m, aid: None, load=lambda sid: self.manifest, approved=lambda m, run: True, active=lambda m, run: True,
             _analysis_plan_records=lambda m: [{'expected_a00': 'a00', 'plan_id': 'plan', 'plan': {'mode': 'personalized'}}],
             result=lambda m, run: {'summary': intake} if run == 'a00' else self.result,
             location=lambda sid: self.home, handoff_read_cache=nullcontext,
         )
-        self.app = SimpleNamespace(kernel=SimpleNamespace(read_workflow=lambda: self.workflow))
+        self.app = SimpleNamespace(tasks=SimpleNamespace(active_for=lambda sid: None), kernel=SimpleNamespace(read_workflow=lambda: self.workflow))
 
     def bound(self):
         """读取当前本地证据绑定。"""

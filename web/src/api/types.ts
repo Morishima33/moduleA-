@@ -1061,6 +1061,9 @@ export type WorkspaceInputGroupView = WorkspaceView & {
 
 export interface A02ScopeAdvice {
   state: 'not_configured' | 'unavailable' | 'ready' | 'suggested' | 'fallback';
+  auto_state?: 'idle' | 'running' | 'complete' | 'failed';
+  auto_excluded_count?: number;
+  auto_reviewed_count?: number;
   expected_input_hash: string | null;
   pending_count: number;
   rule_verified_count: number;
@@ -1077,4 +1080,5 @@ export interface A02ScopeAdviceRow {
   label_zh: string;
   reason_zh: string;
   source_url: string | null;
+  auto_exclude?: boolean;
 }

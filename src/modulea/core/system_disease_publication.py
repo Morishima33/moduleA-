@@ -108,15 +108,55 @@ def publish(w,sid,body):
     with write_lock(w.root):
         validate_request(w,sid,body);m=w.load(sid);acquisition.require_current(w,m,request)
         require(proofs==execution.parent_records(w,m,parents),'疾病候选整理期间登记回执或人工决定改变')
-        rid=new_id('run');config=configuration();artifacts=[w.run(m,parents['A00'])['artifact_id']]
-        run={'schema_version':SCHEMA_VERSION,'study_id':sid,'module_id':'A02','run_id':rid,'artifact_id':new_id('artifact'),
-            'parent_runs':parents,'parent_artifact_ids':artifacts,'parent_review_ids':{},'parent_validation_records':proofs,
-            'execution_protocol':VERSION,'execution_authority':'system_validation','inputs':inputs,'config':config,
-            'input_hash':fingerprint({'inputs':inputs,'parents':artifacts}),'config_hash':fingerprint(config),'reason':body['note'],
-            'code_version':w.code_version,'environment_version':fingerprint(w.environment),'environment':deepcopy(w.environment),'created_at':now()}
-        run_path=home/'runs/A02'/rid/'run.json';write_json(run_path,run)
-        m['runs'][rid]={'run_file':file_record(home,run_path,'run'),'result_file':None};m['current']['A02']=rid
-        validation.canonical_validator(w.root,'A02')(run,summary,tables,anomalies,outcome)
-        result=w._finish(m,rid,summary,tables,anomalies,outcome,sources=[ref,record['request_file'],record['plan_file'],
-            inputs['intake_result'],source_ref,*proofs.values(),*[r['archive'] for r in record['sources']]])
-        w.save(m);return result
+        return _finish_collection(w,m,inputs,record,proofs,(summary,tables,anomalies,outcome))
+
+
+def _finish_collection(w,m,inputs,record,proofs,values,save_evidence=None):
+    from science_modules.a02.system_collection import configuration
+    sid=m['study_id'];home=w.location(sid);parents={'A00':m['current']['A00']}
+    body=inputs['publication_request'];ref=inputs['acquisition_record'];source_ref=inputs['source_manifest']
+    summary,tables,anomalies,outcome=values
+    rid=new_id('run');config=configuration();artifacts=[w.run(m,parents['A00'])['artifact_id']]
+    run={'schema_version':SCHEMA_VERSION,'study_id':sid,'module_id':'A02','run_id':rid,'artifact_id':new_id('artifact'),
+        'parent_runs':parents,'parent_artifact_ids':artifacts,'parent_review_ids':{},'parent_validation_records':proofs,
+        'execution_protocol':VERSION,'execution_authority':'system_validation','inputs':inputs,'config':config,
+        'input_hash':fingerprint({'inputs':inputs,'parents':artifacts}),'config_hash':fingerprint(config),'reason':body['note'],
+        'code_version':w.code_version,'environment_version':fingerprint(w.environment),'environment':deepcopy(w.environment),'created_at':now()}
+    run_path=home/'runs/A02'/rid/'run.json';write_json(run_path,run)
+    m['runs'][rid]={'run_file':file_record(home,run_path,'run'),'result_file':None};m['current']['A02']=rid
+    validation.canonical_validator(w.root,'A02')(run,summary,tables,anomalies,outcome)
+    result=w._finish(m,rid,summary,tables,anomalies,outcome,sources=[ref,record['request_file'],record['plan_file'],
+        inputs['intake_result'],source_ref,*proofs.values(),*[r['archive'] for r in record['sources']]])
+    if save_evidence:
+        save_evidence(m)
+    w.save(m);return result
+
+
+def amend_scope(w,sid,rid,changes,*,automatic=None):
+    """在同一系统校验链上保存范围增量，不改原始获取和 A00 的复核状态。"""
+    from science_modules.a02.system_collection import facts
+    home=w.location(sid)
+    with write_lock(w.root):
+        m=w.load(sid)
+        require(m['current'].get('A02')==rid and not m.get('trashed') and w.active(m,rid),'范围来源已改变')
+        run=w.run(m,rid)
+        require(run['config']['version']==VERSION and not w.latest_review(m,run['artifact_id']),'当前候选已有复核决定')
+        if automatic:
+            automatic[0](m)
+        inputs=deepcopy(run['inputs'])
+        source=read_json(verified_file(home,inputs['source_manifest']))
+        before=fingerprint(source)
+        pending={r['scope_id'] for r in w.result(m,rid)['tables']['scope_groups'] if r['scope']=='pending'}
+        stamp=now()
+        delta=[dict(d,created_at=stamp) for d in changes if d['scope_id'] in pending and d['scope']!='pending']
+        require(delta and (automatic or {d['scope_id'] for d in delta}==pending),'请一次处理全部争议条目')
+        inputs.setdefault('scope_updates',[]).append({'before':before,'rows':delta,'kind':'system' if automatic else 'review'})
+        source['scope_decisions'].extend(delta)
+        path=home/'raw/A02_system_collection'/new_id('publication')/'disease_sources.json'
+        write_json(path,source)
+        inputs['source_manifest']=file_record(home,path,'source_manifest')
+        record=acquisition.read_record(w,m,inputs['acquisition_record'],kind='record')
+        summary,tables,anomalies=facts(home,inputs)
+        outcome='success' if tables['candidate_records'] else 'empty'
+        return _finish_collection(w,m,inputs,record,run['parent_validation_records'],
+                                  (summary,tables,anomalies,outcome),automatic[1] if automatic else None)
