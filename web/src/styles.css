@@ -238,3 +238,19 @@ a:hover { color: #0A4350; }
   .plan-preview-actions > div { width: 100%; }
   .plan-preview-actions > div button { flex: 1 1 auto; }
 }
+
+/* A01 的原表单与本批结果共用一个跳转位置，窄屏先看结果。 */
+.formula-review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 39%); gap: 16px; align-items: start; border-radius: 12px; }
+.formula-review:focus, #formula-decision:focus { outline: 2px solid #0f5e6e; outline-offset: 3px; }
+#formula-decision, #blood-component-evidence { scroll-margin-top: 90px; min-width: 0; }
+.formula-summary h2, .formula-summary p { margin: 0 0 10px; }
+.formula-summary h3 { margin: 16px 0 0; font-size: 16px; }
+.formula-summary dl { margin: 6px 0; }
+.formula-summary dl div { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px solid #e5ebef; }
+.formula-summary dd { margin: 0; white-space: nowrap; font-weight: 650; color: #0f5e6e; font-variant-numeric: tabular-nums; }
+.formula-summary button { color: #0f5e6e; background: none; border: 0; cursor: pointer; font: inherit; padding: 5px 0; text-decoration: underline; }
+.formula-summary .formula-go { display: none; }
+@media (max-width: 1199px) {
+  .formula-review { grid-template-columns: minmax(0, 1fr); }
+  .formula-summary .formula-go { display: block; }
+}

@@ -67,7 +67,7 @@ function StudyWorkspace({ studyId, moduleId, runId, grouped }: StudyPageProps & 
   const app = useApp(); // 全局上下文
   const { message, modal } = AntApp.useApp(); // 轻提示与确认框（跟随主题）
   const screens = Grid.useBreakpoint(); // 当前屏幕宽度档位
-  const wide = !!screens.xl; // ≥1200：三栏
+
   const medium = !!screens.lg; // ≥992：导航常驻
   const [study, setStudy] = useState<StudyView | null>(null); // 研究页数据
   const [opening, setOpening] = useState<StudyOpening | null>(null);
@@ -234,6 +234,11 @@ function StudyWorkspace({ studyId, moduleId, runId, grouped }: StudyPageProps & 
 
   // 当前 A03 刷新时先移除整组内容及复核动作，等本次原件复核后再显示。
   const viewMatches = inputReady && !!view && view.module.module_id === mid && (runId ? view.run?.run_id === runId : !view.historical);
+  // 待签的 A01 使用同一个页内表单；避免宽屏仅聚焦已固定在右侧的栏。
+  const inlineFormula = !!(viewMatches && view?.module.module_id === 'A01' && !view.historical &&
+    view.review.can_review && !view.review.already_approved && view.review.allowed_decisions.includes('approved') &&
+    view.run && view.review.run_id === view.run.run_id && view.input_audit?.formula?.run_id === view.run.run_id);
+  const wide = !!screens.xl && !inlineFormula;
   // 复核栏与下游影响
   const reviewPanel = view && viewMatches ? (
     <ReviewPanel key={view.module.module_id + (view.run?.run_id || '')} studyId={studyId} view={view} onSaved={onSaved} onStale={reload} />
@@ -319,6 +324,7 @@ function StudyWorkspace({ studyId, moduleId, runId, grouped }: StudyPageProps & 
                 key={view.module.module_id + (view.run?.run_id || '')}
                 studyId={studyId}
                 view={view}
+                inlineFormula={inlineFormula}
                 reviewSlot={wide ? undefined : reviewPanel}
                 downstreamSlot={wide ? undefined : downstream}
                 intersectionViews={intersectionViews}

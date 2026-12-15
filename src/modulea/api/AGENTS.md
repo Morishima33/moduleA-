@@ -1057,3 +1057,6 @@ GET `/studies/{sid}/analysis-plan/a02-scope-advice` 只读取当前运行绑定�
 - 当前 A01–A03 同页读取可用 `/workspace?module_id=A03&input_group=1`，返回 `input_modules` 及原研究和所选模块。三个投影在同一请求中共用原校验范围，收到响应前仍核对各来源。不能与历史运行参数一起使用。
 
 统一执行页面 GET 与原资格计算共用本次请求的原件验证证据。发出响应前仍重核已读原件及研究索引；执行 POST、科学任务以及原归档验证器不变。
+
+## A01 复核区（2026-12-15）
+当前 A01 的 input_audit.formula 增加可空 excluded_identity_count 和 unresolved_identity_count，分别读取同次归档的明确暂不采用身份组数和未决身份组数。缺项不补零。入血证据只在 a01_run_id 相同时单列，沿用已有复核权限和保存接口。

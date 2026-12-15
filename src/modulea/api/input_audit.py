@@ -37,6 +37,10 @@ def context(workflow, manifest, module_id, run, result, stale=False):
             "target_count": summary.get("标准化基因数"),
             "relationship_count": len(formula["tables"]["normalized_compound_targets"]) if "normalized_compound_targets" in formula.get("tables", {}) else summary.get("去重成分—人类基因关系数"),
         }
+        if module_id == "A01":
+            # 复核只展示本次归档的决定，不能用问题表行数倒推剩余组数。
+            info["formula"].update(excluded_identity_count=summary.get("明确暂不采用身份组数"),
+                                   unresolved_identity_count=summary.get("未决身份组数"))
         if missing:
             info["checks"].append({"level": "warning", "label_zh": "当前方剂结果尚未覆盖三库",
                 "detail_zh": "当前来源为 " + "、".join(sources) + "，尚未纳入 " + "、".join(missing) + "。请在 A01 补齐来源并整理新版，再比较三库结果。", "module_id": "A01"})

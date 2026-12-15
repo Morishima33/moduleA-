@@ -21,6 +21,15 @@ class InputAuditTests(unittest.TestCase):
         self.flow = Mock()
         self.flow.result.side_effect = lambda manifest, rid: {"old_formula": self.formula, "old_disease": self.disease}[rid]
 
+    def test_formula_review_preserves_zero_and_distinguishes_missing(self):
+        def read():
+            return context(self.flow, self.manifest, "A01", self.run, self.formula)["formula"]
+        self.assertIsNone(read()["unresolved_identity_count"])
+        self.formula["summary"].update({"明确暂不采用身份组数": 9, "未决身份组数": 0})
+        info = read()
+        self.assertEqual((info["excluded_identity_count"], info["unresolved_identity_count"]), (9, 0))
+        self.assertEqual(info["run_id"], self.formula["run_id"])
+
     def test_parent_versions_and_units_are_explicit_without_mutation(self):
         before = deepcopy((self.formula, self.disease, self.manifest, self.result))
         info = context(self.flow, self.manifest, "A03", self.run, self.result)
@@ -29,8 +38,8 @@ class InputAuditTests(unittest.TestCase):
         self.assertEqual(info["formula"]["relationship_count"], 4)
         self.assertEqual(info["formula"]["sources"], ["TCMSP"])
         self.assertEqual(info["formula"]["missing_sources"], ["HERB", "BATMAN"])
-        self.assertIn("9条候选记录", info["disease"]["empty_reason_zh"])
-        self.assertIn("不是数据库没有读取", info["disease"]["empty_reason_zh"])
+        self.assertIn("已取得 9 条候选记录", info["disease"]["empty_reason_zh"])
+        self.assertIn("2 组疾病条目均被排除或标为不纳入亚型，筛选后剩 0 个标准化基因", info["disease"]["empty_reason_zh"])
         self.assertEqual(self.flow.result.call_count, 2)
         self.assertEqual([call.args[1] for call in self.flow.result.call_args_list], ["old_formula", "old_disease"])
         self.assertEqual(before, (self.formula, self.disease, self.manifest, self.result))
@@ -81,12 +90,12 @@ class InputAuditTests(unittest.TestCase):
         self.flow.result.side_effect = lambda manifest, rid: records[rid]
         info = context(self.flow, self.manifest, "A03", self.run, self.result, stale=True)
         self.assertEqual(info["checks"][0]["kind"], "input_update")
-        self.assertIn("当前A02已有9个标准化基因", info["checks"][0]["detail_zh"])
+        self.assertIn("当前 A02 已有 9 个标准化基因", info["checks"][0]["detail_zh"])
         self.assertEqual(info["disease"]["target_count"], 0)
         self.assertEqual(info["disease"]["run_id"], "old_disease")
         newer["summary"] = {}
         info = context(self.flow, self.manifest, "A03", self.run, self.result, stale=True)
-        self.assertIn("尚未重新生成标准化结果", info["checks"][0]["detail_zh"])
+        self.assertIn("尚未生成新版标准化结果", info["checks"][0]["detail_zh"])
 
     def test_historical_explanation_does_not_fetch_current_replacement(self):
         """历史页只解释原绑定版本，不将当前新疾病集合混入旧记录。"""

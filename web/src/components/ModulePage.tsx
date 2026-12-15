@@ -10,6 +10,7 @@ import { hrefFor } from '../lib/route';
 import { stateStyle, taskColor } from '../lib/theme';
 import { StatusPill } from './common';
 import DataTabs from './DataTabs';
+import FormulaReviewSummary from './FormulaReviewSummary';
 import StageAction from './StageAction';
 import IntersectionInputReview, { DiseaseScopeAdvice, useDiseaseScopeAdvice } from './IntersectionInputReview';
 import DockingCandidates from './DockingCandidates';
@@ -78,8 +79,8 @@ const stIsStale = (view:ModuleView) => view.state.code === 'stale';
 const BOXED = new Set(['idle', 'ready', 'running', 'incomplete', 'failed', 'waiting', 'empty', 'stale', 'unavailable']);
 
 /** 模块页 */
-export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, intersectionViews }: {
-  studyId: string; view: ModuleView; reviewSlot?: ReactNode; downstreamSlot?: ReactNode; intersectionViews?: ModuleView[];
+export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, intersectionViews, inlineFormula }: {
+  studyId: string; view: ModuleView; reviewSlot?: ReactNode; inlineFormula?: boolean; downstreamSlot?: ReactNode; intersectionViews?: ModuleView[];
 }) {
   const [keggPending, setKeggPending] = useState(false); // 本地未保存勾选只控制旧图可见性。
   const [scopeDirty, setScopeDirty] = useState(false); // 仅阻止使用未保存的本页范围继续核查。
@@ -162,6 +163,11 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
           )}
         </div>
       </section>
+
+      {inlineFormula && reviewSlot && <section id="module-review-panel" className="formula-review" aria-label="A01 本批结果和复核决定">
+        <FormulaReviewSummary view={view} />
+        <div id="formula-decision">{reviewSlot}</div>
+      </section>}
 
       {m.module_id === 'A03' && !readyStage && !view.historical && view.plan_stages?.plan_mode === 'personalized' &&
         (!view.run || stIsStale(view)) && <IntersectionInputReview key={view.plan_stages.expected_input_hash}
@@ -250,7 +256,7 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
       {view.historical && sp.ppi_identity && <section className="card"><h2>历史身份问题清单（只读）</h2><IdentityReview studyId={studyId} view={view} data={sp.ppi_identity} /></section>}
       {!sp.ppi_identity && view.identity_plan?.latest && <section className="card"><h2>身份核验方案与应用结果</h2><IdentityPlanStatus info={view.identity_plan} /></section>}
       {/* 窄屏时整体复核栏也在结果之前。 */}
-      {reviewSlot && <div id="module-review-panel">{reviewSlot}</div>}
+      {reviewSlot && !inlineFormula && <div id="module-review-panel">{reviewSlot}</div>}
 
       {/* 状态说明框：失败、等待资料、空结果、已失效等 */}
       {showBox && (
