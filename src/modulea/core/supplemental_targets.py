@@ -74,6 +74,45 @@ def context(workflow, manifest):
             'latest': last}
 
 
+def _verified_formula(workflow, manifest):
+    current = binding(manifest)['current']
+    for rid in current.values():
+        require(workflow.active(manifest, rid), '上游结果已失效，请刷新')
+        review = workflow.latest_review(manifest, workflow.run(manifest, rid)['artifact_id'])
+        require(not review or review['decision'] == 'approved', '上游存在暂存或退回的结果，请先处理')
+    formula = workflow.result(manifest, current['A01'])
+    require(formula and 'normalized_compound_targets' in formula['tables'], 'A01 尚未生成标准化靶点')
+    mapping, _ = load_snapshot(workflow.root)
+    require(mapping.digest == formula['summary']['mapping_snapshot'], '当前 HGNC 快照与 A01 归档不一致')
+    return current, formula, mapping
+
+
+def enrichment_receipt(settings, sid, revision_id, expected=None):
+    """只从当前研究取已归档的扩展交集，任务不能传入自己的基因行。"""
+    from .kernel import Kernel
+    workflow = Kernel(settings).workflow()
+    manifest = workflow.load(sid)
+    data = context(workflow, manifest)
+    row = data['latest']
+    require(data['available'] and row and row.get('schema') == 'ModuleA.a03_supplemental_targets.1'
+            and row.get('revision_id') == revision_id and (expected is None or fingerprint(row) == expected),
+            '补充交集已变更，请重新打开 A03 预览')
+    require(row.get('pending') == [], '请在 A01 核对补充靶点并重新预览')
+    current = binding(manifest)['current']
+    # 提交时只核对归档和当前指针。执行和发布前分别重建缓存，重新核实每个上游。
+    if expected is not None:
+        with workflow.handoff_read_cache():
+            _verified_formula(workflow, manifest)
+    require(row.get('runs') == current, '原运行已变化，请刷新补充交集')
+    genes = row.get('intersection')
+    require(isinstance(genes, list) and genes and len(genes) == row['extended']['intersection']
+            and all(isinstance(g, dict) and isinstance(g.get('target_id'), str)
+                    and re.fullmatch(r'HGNC:[0-9]+', g['target_id'])
+                    and isinstance(g.get('symbol'), str) and g['symbol'].strip() for g in genes)
+            and len({g['target_id'] for g in genes}) == len(genes), '补充交集为空或基因清单不完整，请重新预览')
+    return row
+
+
 def preview(workflow, sid, body):
     """接受显式靶点和出处，追加单独结果，不更新模块运行或科研复核。"""
     require(set(body) == {'expected_input_hash', 'identifiers', 'source'}, '补充靶点字段有误')
@@ -87,15 +126,7 @@ def preview(workflow, sid, body):
     data = context(workflow, manifest)
     require(data['expected_input_hash'] == body['expected_input_hash'], '两侧结果已更新，请刷新补充靶点入口')
     require(data['available'], '请先补齐 A00、A01 和 A02')
-    current = binding(manifest)['current']
-    for rid in current.values():
-        require(workflow.active(manifest, rid), '上游结果已失效，请刷新')
-        review = workflow.latest_review(manifest, workflow.run(manifest, rid)['artifact_id'])
-        require(not review or review['decision'] == 'approved', '上游存在暂存或退回的结果，请先处理')
-    formula = workflow.result(manifest, current['A01'])
-    require(formula and 'normalized_compound_targets' in formula['tables'], 'A01 尚未生成标准化靶点')
-    mapping, _ = load_snapshot(workflow.root)
-    require(mapping.digest == formula['summary']['mapping_snapshot'], '当前 HGNC 快照与 A01 归档不一致')
+    current, formula, mapping = _verified_formula(workflow, manifest)
     _, disease = _disease_result(workflow, manifest, formula, current)
     unique, pending = {}, []
     for identifier in dict.fromkeys(identifiers):

@@ -90,7 +90,7 @@ export default function HomePage() {
             {inbox.map((e) => (
               <a
                 key={e.study_id + e.module_id}
-                href={hrefFor({ page: 'study', studyId: e.study_id, moduleId: e.module_id })}
+                href={hrefFor({ page: 'study', studyId: e.study_id, moduleId: e.module_id, focus: 'action' })}
                 style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', color: '#17212B', textDecoration: 'none', padding: '6px 0', borderBottom: '1px solid #ECEFF1' }}
               >
                 <StatusPill code={e.code} label={e.label_zh} />

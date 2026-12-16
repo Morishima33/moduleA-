@@ -9,7 +9,7 @@ import A01PendingInputs from './A01PendingInputs';
 import DiseaseScopeReview from './DiseaseScopeReview';
 
 /** 读取当前两侧，用户一次明确通过后沿后台入口生成图表。 */
-export default function IntersectionInputReview({ studyId, planId, busy, inputViews }: { studyId: string; planId: string; busy: boolean; inputViews?: ModuleView[] }) {
+export default function IntersectionInputReview({ studyId, planId, busy, inputViews, blockers }: { blockers?: string[]; studyId: string; planId: string; busy: boolean; inputViews?: ModuleView[] }) {
   const app = useApp();
   const [fallbackViews, setViews] = useState<ModuleView[]>([]);
   const views = inputViews ?? fallbackViews;
@@ -20,6 +20,7 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [preview, setPreview] = useState<A03InputPreview | null>(null);
+  const [scopeDirty, setScopeDirty] = useState(false);
   const [accepted, setAccepted] = useState<string[]>([]);
   useEffect(() => {
     let current = true;
@@ -52,7 +53,7 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
   const scopeRefreshing = advice?.auto_state === 'complete' &&
     !!pendingScope?.items.some(row => row.scope === 'pending' && autoExcludedIds.has(row.scope_id));
   const requireScopeDecision = (advice?.auto_state === 'complete' || advice?.auto_state === 'failed') && !!pendingScope;
-  const canConfirm = !autoRunning && !scopeLoading && !scopeRefreshing && !requireScopeDecision &&
+  const canConfirm = !scopeDirty && !autoRunning && !scopeLoading && !scopeRefreshing && !requireScopeDecision &&
     (testPreview ? required.every(module => accepted.includes(module)) : ready);
 
   async function submit() {
@@ -76,7 +77,12 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
     } finally { setSaving(false); }
   }
 
-  if (allApproved && !pendingScope && !autoRunning && !feedback) return <section id="intersection-input-review" className="card">两侧已通过复核，请查看当前任务和交集计算条件。</section>;
+  if (allApproved && !pendingScope && !autoRunning && !feedback) return <section id="intersection-input-review" className="card">
+    <h2>两侧输入已通过</h2>
+    <p>{busy ? '后台正在处理，请查看任务进度。' : blockers?.join('；') || '请到计算工作台查看交集任务。'}</p>
+    {busy ? <Button onClick={() => app.openTasks()}>查看任务进度</Button> :
+      <Button href={hrefFor({page:'system-pipeline', studyId})}>打开计算工作台</Button>}
+  </section>;
   return <section id="intersection-input-review" className="card stack" aria-label="A03 交集输入复核">
     <h2 style={{ margin: 0 }}>核对交集输入</h2>
     <p style={{ margin: 0 }}>一次核对两侧资料。已有通过决定会沿用。</p>
@@ -86,8 +92,11 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
       {view.kpis.length > 0 && <div className="small muted">
         {view.kpis.slice(0, 4).map(item => `${item.label_zh} ${item.text}`).join(' · ')}
       </div>}
+      {view.normalization?.preview?.modules.filter(item => item.module === view.module.module_id).map(item =>
+        <p key={item.module} style={{margin:'4px 0'}}>身份预览 · 可匹配基因 {String(item.summary['标准化基因数'] ?? '未提供')} 个，待处理身份 {String(item.summary['身份问题组数'] ?? '未提供')} 组</p>)}
+      {view.normalization?.requires_a01_approval && <p style={{margin:'4px 0'}}>生成疾病结果前，请先复核 A01。</p>}
       <div>{view.review.blockers?.map(item => item.title_zh).join('、') || view.state.reason_zh}</div>
-      <Button size="small" href={hrefFor({ page: 'study', studyId, moduleId: view.module.module_id })}>{view.review.already_approved ? '查看' : view.review.allowed_decisions.includes('approved') && view.review.can_review ? '复核' : '处理'} {view.module.module_id} · {view.module.title_zh}</Button>
+      <Button size="small" href={hrefFor({ page: 'study', studyId, moduleId: view.module.module_id, focus: 'action' })}>{view.review.already_approved ? '查看' : view.review.allowed_decisions.includes('approved') && view.review.can_review ? '复核' : '处理'} {view.module.module_id} · {view.module.title_zh}</Button>
     </div>)}
     {formulaRun && <details>
       <summary>A01 待核与已处理记录</summary>
@@ -99,8 +108,9 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
     {adviceError && pendingScope && <Alert showIcon type="warning" message={adviceError} />}
     {pendingScope && !autoRunning && !scopeLoading && !scopeRefreshing &&
       <DiseaseScopeReview key={`${pendingScope.expected_run}:${pendingScope.expected_staging}`} studyId={studyId}
-        info={pendingScope} pendingOnly suggestions={advice?.state === 'not_configured' ? undefined : advice?.suggestions}
+        info={pendingScope} pendingOnly onDirtyChange={setScopeDirty} suggestions={advice?.state === 'not_configured' ? undefined : advice?.suggestions}
         requireAll={requireScopeDecision} />}
+    {scopeDirty && <Alert type="warning" message="请先保存修改的疾病范围，再核对交集。" />}
     {preview && <>
       <p style={{ margin: 0 }}>已核实方剂靶点 {preview.available_targets.A01} 个、疾病靶点 {preview.available_targets.A02} 个。待核条目和证据见下方。</p>
       {required.map(module => <div key={module}>
@@ -128,7 +138,7 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
       </Button>
     </Space>}
     {busy && <p className="small muted">后台任务完成后可提交。</p>}
-    {feedback && <Alert type={failed ? 'error' : 'info'} showIcon message={feedback} />}
+    {feedback && <Alert type={failed ? 'error' : 'info'} showIcon message={feedback} action={failed && <Button onClick={app.bumpRefresh}>重新读取</Button>} />}
   </section>;
 }
 
@@ -201,7 +211,7 @@ export function DiseaseScopeAdvice({ studyId, busy, model }: {
     {automatic ? <p role="status">{status}。已核验 {advice.auto_reviewed_count ?? 0} 组，已自动排除 {advice.auto_excluded_count ?? 0} 组，当前待人工确认 {advice.pending_count} 组。</p>
       : !!advice.pending_count && <span>待核 {advice.pending_count} 组。</span>}
     {!!advice.pending_count && (advice.auto_state === 'complete' || advice.auto_state === 'failed') &&
-      <Button href={hrefFor({ page: 'study', studyId, moduleId: 'A03' })}>前往 A03 确认疾病范围</Button>}
+      <Button href={hrefFor({ page: 'study', studyId, moduleId: 'A03', focus:'action' })}>前往 A03 确认疾病范围</Button>}
     {!!advice.pending_count && advice.expected_input_hash && advice.state !== 'not_configured' &&
       (advice.auto_state === 'idle' || advice.auto_state === 'failed') &&
       <Button disabled={busy} loading={loading} onClick={() => void requestBatch()}>

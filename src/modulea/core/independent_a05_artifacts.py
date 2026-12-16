@@ -71,7 +71,7 @@ def write_report(path, result, reports, input_audit, significant_kegg):
     for group, rows in reports.items():
         headings = ('报告序位', '原显著序位', '编号', '中文名', '原英文名', '译名来源', '命中数', 'GeneRatio',
                     'BgRatio', '原始 P 值', 'BH 校正 P 值', 'q 值', '命中基因符号', '命中 Entrez')
-        records = [(row['rank'], row['original_rank'], row['ID'], row['description_zh'] or '中文待核译',
+        records = [(row['rank'], row['original_rank'], row['ID'], row['description_zh'] or row['english'],
                     row['english'], row['translation_source'], row['Count'], row['GeneRatio'], row['BgRatio'],
                     row['pvalue'], row['p.adjust'], row['qvalue'], row['gene_symbols'], row['geneID'])
                    for row in rows]
@@ -87,7 +87,7 @@ def write_report(path, result, reports, input_audit, significant_kegg):
     for rank, row in enumerate(significant_kegg, 1):
         classification = row['classification']
         categories = sorted({item['category'] for item in classification.get('classes', [])})
-        records.append((rank, row['ID'], row['english'], row['description_zh'] or '中文待核译',
+        records.append((rank, row['ID'], row['english'], row['description_zh'] or row['english'],
                         row['pvalue'], row['p.adjust'], ' / '.join(categories) or '未找到分类',
                         decisions[classification['decision']], classification['reason'], classification['source']))
     add_sheet('KEGG 显著性全表', ('原显著序位', '编号', '原英文名', '中文名', '原始 P 值', 'BH 校正 P 值',
@@ -123,7 +123,7 @@ def draw_chart(plt, group, rows, summary, result, mode, chinese, font):
 
     def row_label(row):
         if chinese and not row['description_zh']:
-            return '\n'.join(textwrap.wrap(row['english'], width=46)) + '\n（中文待核译）'
+            return '\n'.join(textwrap.wrap(row['english'], width=46))
         label = row['description_zh'] if chinese else row['english']
         return '\n'.join(textwrap.wrap(label, width=25 if chinese else 48))
 
@@ -201,7 +201,7 @@ def draw_chart(plt, group, rows, summary, result, mode, chinese, font):
     return figure
 
 
-def write_pdfs(folder, settings, files, result, selected):
+def write_pdfs(folder, settings, files, result, selected, *, only_chinese=False):
     """保存两份各八页 PDF，使用同一报告范围和数值。"""
     import matplotlib
     matplotlib.use('Agg')
@@ -213,6 +213,8 @@ def write_pdfs(folder, settings, files, result, selected):
     summaries = {row['group']: row for row in result['groups']}
     with matplotlib.rc_context({'pdf.fonttype': 42, 'axes.unicode_minus': False, 'text.parse_math': False}):
         for key, chinese, font in (('pdf_zh', True, chinese_font), ('pdf_en', False, FontProperties(family='DejaVu Sans'))):
+            if only_chinese and not chinese:
+                continue
             title = 'GO 与 KEGG 传统富集' if chinese else 'Traditional GO and KEGG enrichment'
             with PdfPages(folder / files[key][0], metadata={'Title': title}) as document:
                 for group in GROUPS:

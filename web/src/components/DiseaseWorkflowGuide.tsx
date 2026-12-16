@@ -2,6 +2,7 @@
 import { Alert, Button, Space } from 'antd';
 import { lazy, Suspense } from 'react';
 import type { ModuleView } from '../api/types';
+import { locateStage } from '../lib/locateStage';
 import { hrefFor } from '../lib/route';
 import { useApp } from '../lib/appContext';
 const SystemDiseaseSourcesPanel = lazy(() => import('./SystemDiseaseSourcesPanel'));
@@ -15,10 +16,11 @@ export default function DiseaseWorkflowGuide({ studyId, info, scopeDirty, showAc
     ['整体复核', 'module-review-panel'], ['查看A03交集', 'A03'],
   ];
   function locate(target: string) {
-    if (target === 'A03') { window.location.hash = hrefFor({page: 'study', studyId, moduleId: 'A03'}); return; }
+    if (target === 'A03') { window.location.hash = hrefFor({page: 'study', studyId, moduleId: 'A03', focus: 'action'}); return; }
     const fallback = target === 'disease-source-inputs' ? 'module-input-audit' : target === 'normalization-confirmation' ? 'normalization-review' : '';
-    const element = document.getElementById(target) || (fallback ? document.getElementById(fallback) : null);
-    element?.scrollIntoView({behavior: 'smooth', block: 'center'});
+    if (locateStage(target) || (fallback && locateStage(fallback))) return;
+    const current = document.getElementById('stage-action')?.dataset.target;
+    if (!current || !locateStage(current)) locateStage('module-status');
   }
   return <section className="card" id="disease-workflow-guide">
     <h2 style={{marginTop: 0}}>A02 操作顺序</h2>

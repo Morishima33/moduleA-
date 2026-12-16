@@ -10,7 +10,7 @@ from types import FunctionType
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
-from contracts import ContractError, require
+from contracts import ContractError, fingerprint, require
 from hgnc import HgncMap
 from storage import file_record, new_id, now, read_json, within, write_json
 from science_modules.a05 import flow
@@ -42,6 +42,9 @@ FILES = {
 
 # 按 Gene Ontology 稳定编号和冻结注释英文原文核对的中文译名。
 SUPPLEMENTAL_GO = {
+    'GO:0008528': ('G protein-coupled peptide receptor activity', 'G 蛋白偶联肽受体活性'),
+    'GO:0020037': ('heme binding', '血红素结合'),
+    'GO:0046906': ('tetrapyrrole binding', '四吡咯结合'),
     'GO:0007584': ('response to nutrient', '对营养物质的响应'),
     'GO:0045177': ('apical part of cell', '细胞顶端区域'),
     'GO:0016324': ('apical plasma membrane', '顶端质膜'),
@@ -146,6 +149,12 @@ def input_request(settings, sid, body):
         require(set(body) == {'mode', 'text'} and isinstance(body['text'], str),
                 '粘贴入口须提交基因列表')
         require(0 < len(body['text'].strip()) <= 200000, '请粘贴有效基因，文本长度上限为 200,000 字符')
+    elif mode == 'supplement':
+        from .supplemental_targets import enrichment_receipt
+        require(set(body) == {'mode', 'revision_id'} and isinstance(body['revision_id'], str)
+                and body['revision_id'].strip(), '请选择本研究的补充预览')
+        receipt = enrichment_receipt(settings, sid, body['revision_id'])
+        body = dict(body, preview_hash=fingerprint(receipt))
     else:
         fields = {'mode', 'upload_id', 'sheet', 'gene_column', 'id_column', 'header_row'}
         require(mode == 'excel' and set(body) == fields, 'Excel 入口须指定工作表与基因列')
@@ -398,12 +407,25 @@ def execute(settings, sid, task_id, body, progress):
         rows = read_excel(raw, body, uploaded_sheets=index['sheets'])
         input_meta.update(filename=index['filename'], sha256=index['file']['sha256'],
                           **{key: body[key] for key in ('sheet', 'gene_column', 'id_column', 'header_row')})
+    elif body['mode'] == 'supplement':
+        from .supplemental_targets import enrichment_receipt
+        require(isinstance(body.get('preview_hash'), str) and re.fullmatch('[0-9a-f]{64}', body['preview_hash']),
+                '补充交集指纹缺失，请重新提交')
+        receipt = enrichment_receipt(settings, sid, body['revision_id'], body['preview_hash'])
+        write_json(folder / 'original.json', receipt)
+        rows = [(i, gene['symbol'], gene['target_id'], '') for i, gene in enumerate(receipt['intersection'], 1)]
+        input_meta.update(filename='A03 补充交集（独立分析）', sheet=receipt['source'],
+                          revision_id=body['revision_id'], preview_hash=body['preview_hash'],
+                          sha256=hashlib.sha256((folder / 'original.json').read_bytes()).hexdigest())
     else:
         raw = body['text'].encode('utf-8')
         (folder / 'original.txt').write_bytes(raw)
         rows = read_paste(body['text'])
         input_meta['sha256'] = hashlib.sha256(raw).hexdigest()
     targets, audit = map_genes(rows, hgnc)
+    if body['mode'] == 'supplement':
+        require(len(targets) == len(rows) and all(row['status'] == 'matched' and row['target_id'] == row['companion']
+                for row in audit), '补充交集与本次 HGNC 身份不一致，请核实 A01')
     write_json(folder / 'input_identity.json', audit)
     input_meta.update(input_count=len(rows), duplicate_count=sum(row['status'] == 'duplicate' for row in audit))
     progress('运行传统 GO/KEGG ORA 与四族 BH 校正', 1)
@@ -447,9 +469,40 @@ def execute(settings, sid, task_id, body, progress):
     write_report(folder / FILES['report'][0], public, reports, audit, significant_kegg)
     write_pdfs(folder, settings, FILES, public, selected)
     files = {key: file_record(folder, folder / name, key) for key, (name, _) in FILES.items()}
+    if body['mode'] == 'supplement':
+        enrichment_receipt(settings, sid, body['revision_id'], body['preview_hash'])
     write_json(folder / 'result.json', dict(public, files=files))
     progress('完整统计、报告与双语图已保存', 4)
     return public
+
+
+def revise_translations(settings, sid, task_id):
+    """仅处理原显著表与当前分类完全吻合的独立任务。只追加中文图、表，不运行 R。"""
+    from .independent_a05_artifacts import write_pdfs, write_report
+    folder, result = get_result(settings, sid, task_id)
+    require(result.get('pending_translations') and not result.get('translation_revision'), '本批无需补译')
+    stats = json.loads(read_checked(folder, result['files']['statistics']))
+    tables = stats['tables']
+    require(stats['input'] == result['input'] and tables['group_summary'] == result['groups'], '统计与输入不一致')
+    lexicon = json.loads(LEXICON.read_bytes())
+    for tid, (label, zh) in SUPPLEMENTAL_GO.items():
+        lexicon.setdefault(tid, dict(english=label, zh=zh, source=f'https://amigo.geneontology.org/amigo/term/{tid}'))
+    reports, kegg, classes = report_selection(tables, json.loads(screening.CATALOG.read_bytes()), lexicon)
+    require(kegg == result['kegg'] and classes == stats['classification'], '原 KEGG 分类已变化，不能沿用')
+    selected = {key: rows[:20 if key == 'KEGG' else 10] for key, rows in reports.items()}
+    for key, rows in selected.items():
+        require([row['ID'] for row in rows] == [row['ID'] for row in stats['display_rows'][key]]
+                and all(row['translation_status'] == 'checked' for row in rows), '图示条目已变化或仍缺译')
+    output = folder / new_id('translation')
+    output.mkdir()
+    revised = dict(result, pending_translations=[], pending_translation_terms=[])
+    significant = [dict(translate(row, lexicon), english=english(row), classification=classes[row['ID']])
+                   for row in tables['kegg_significant']]
+    write_report(output / FILES['report'][0], revised, reports, stats['input_audit'], significant)
+    write_pdfs(output, settings, FILES, revised, selected, only_chinese=True)
+    refs = {key: file_record(folder, output / FILES[key][0], key) for key in ('report', 'pdf_zh')}
+    write_json(folder / 'translations_v2.json', dict(base=fingerprint(result), files=refs, created_at=now(),
+               entries={tid: lexicon[tid] for tid in result['pending_translations']}))
 
 
 def get_result(settings, sid, task_id):
@@ -458,4 +511,17 @@ def get_result(settings, sid, task_id):
     value = read_json(folder / 'result.json')
     require(value['protocol'] == VERSION and value['task_id'] == task_id and set(value['files']) == set(FILES),
             '独立 A05 结果索引校验失败')
+    if value.get('input', {}).get('mode') == 'supplement':
+        try:
+            original = (folder / 'original.json').read_bytes()
+        except OSError as exc:
+            raise ContractError('补充交集原件无法读取') from exc
+        require(hashlib.sha256(original).hexdigest() == value['input']['sha256']
+                and fingerprint(json.loads(original)) == value['input']['preview_hash'], '补充交集归档校验失败')
+    revision = folder / 'translations_v2.json'
+    if revision.exists():
+        record = read_json(within(folder, revision.name))
+        require(record['base'] == fingerprint(value) and set(record['files']) == {'pdf_zh', 'report'}
+                and set(record['entries']) == set(value['pending_translations']), '校译版本与原统计不符')
+        value = dict(value, translation_revision=record, pending_translation_terms=[], pending_translations=[])
     return folder, value

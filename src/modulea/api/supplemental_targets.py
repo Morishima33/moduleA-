@@ -12,8 +12,29 @@ def info(app, req, sid):
     workflow = app.kernel.workflow()
     value = core.context(workflow, workflow.load(sid))
     if value['latest']:
-        value['latest'] = _view(sid, value['latest'])
+        receipt = value['latest']
+        value['latest'] = _view(sid, receipt)
+        value['latest']['a05_task'] = _completed_analysis(app, sid, receipt)
     return value
+
+
+def _completed_analysis(app, sid, receipt):
+    """同批结果可重新打开，其他版本和手工输入不关联。"""
+    from contracts import ContractError, fingerprint
+    from ..core import independent_a05 as model
+    digest = fingerprint(receipt)
+    for task in app.tasks.list(sid):
+        if task['kind'] != model.TASK_KIND or task['state'] != 'succeeded' or task['study_id'] != sid:
+            continue
+        try:
+            _, result = model.get_result(app.settings, sid, task['task_id'])
+            source = result['input']
+            if (source.get('mode') == 'supplement' and source.get('revision_id') == receipt['revision_id']
+                    and source.get('preview_hash') == digest):
+                return task['task_id']
+        except (ContractError, OSError, ValueError, KeyError, TypeError):
+            continue
+    return None
 
 
 def prepare(app, req, sid):

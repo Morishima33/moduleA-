@@ -2,6 +2,7 @@
 import {Alert, Button, Space, Tooltip, message} from 'antd';
 import {useEffect, useRef} from 'react';
 import type {ModuleView} from '../api/types';
+import {locateStage} from '../lib/locateStage';
 import {hrefFor} from '../lib/route';
 
 /** 沿用A02导航样式，保留每个模块独立的步骤及人工关口。 */
@@ -16,14 +17,19 @@ export default function ModuleOperationGuide({studyId, moduleId, info, pending =
   function locate(step: typeof current) {
     const epoch = ++navigationEpoch.current;
     if (step.href || step.module_id) {
-      window.location.hash = step.href || hrefFor({page: 'study', studyId, moduleId: step.module_id!});
+      window.location.hash = step.href || hrefFor({page: 'study', studyId, moduleId: step.module_id!, focus:'action'});
       return;
     }
     onLocate?.(step.target);
     const element = document.getElementById(step.target) || (step.target === 'a05-ranked-pathway-maps' ? document.getElementById('module-results') : null);
-    if (!element) {message.info('页面内容已更新，请重新查看当前模块。'); return;}
+    if (!element) {
+      const target = document.getElementById('stage-action')?.dataset.target;
+      if (!target || !locateStage(target)) locateStage('module-status');
+      message.info('这一步尚未开放，请先处理当前步骤。');
+      return;
+    }
     if (step.target !== 'a05-ranked-pathway-maps') {
-      element.scrollIntoView({behavior: 'smooth', block: 'center'});
+      locateStage(step.target);
       return;
     }
     // 通路图上方有大型科研图片；首次解码会改变高度，先定位标题再在图片就绪后校正。

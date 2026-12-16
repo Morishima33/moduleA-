@@ -41,7 +41,7 @@ export default function InboxDrawer({ open, items, error, onRetry, onClose }: {
               // 每条待办都是跳转链接
               <a
                 key={e.module_id}
-                href={hrefFor({ page: 'study', studyId: e.study_id, moduleId: e.module_id })}
+                href={hrefFor({ page: 'study', studyId: e.study_id, moduleId: e.module_id, focus: 'action' })}
                 onClick={onClose}
                 style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: '1px solid #DCE1E5', borderRadius: 8, marginBottom: 8, color: '#17212B', textDecoration: 'none' }}
               >

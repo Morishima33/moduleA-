@@ -53,7 +53,13 @@ def read_receipt(workflow,m,reference):
     require(request['request_id']==value['request_id'] and request['request_hash']==fingerprint(request['request'])
             and request['request']['confirmed'] is True,'报告明确请求或指纹错误')
     workflow.result(m,rid);verified_file(home,value['payload_file'])
-    for ref in value['files']:verified_file(home,ref)
+    # 仅同一 HTTP 读取范围共享核验，归档写入和独立读取仍逐件核实。
+    from .read_evidence import current_evidence
+    scope=getattr(workflow,'_request_view_cache_scope',None)
+    if scope is not None and scope is current_evidence(workflow.root) and callable(getattr(workflow,'verify_archive',None)):
+        workflow.verify_archives(home,value['files'])
+    else:
+        for ref in value['files']:verified_file(home,ref)
     return value
 
 

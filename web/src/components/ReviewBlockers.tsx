@@ -1,4 +1,5 @@
 // 文件用途：在禁用的复核选项旁说明待处理事项，并定位现有证据和操作入口。
+import { locateStage } from '../lib/locateStage';
 import { Button, Space } from 'antd';
 import { fileUrl } from '../api/client';
 import type { ReviewBlocker } from '../api/types';
@@ -18,9 +19,7 @@ export default function ReviewBlockers({ studyId, blockers, onNavigate }: {
         {item.section_id && <Button size="small" onClick={() => {
           onNavigate?.();
           requestAnimationFrame(() => {
-            const target = document.getElementById(item.section_id!) || document.getElementById('module-details');
-            if (target instanceof HTMLDetailsElement) target.open = true;
-            target?.scrollIntoView({ block: 'start' });
+            if (!locateStage(item.section_id!)) locateStage('module-details');
           });
         }}>定位到核查区</Button>}
         {item.file_key && <Button size="small" href={fileUrl(studyId, item.file_key)}>下载完整清单</Button>}

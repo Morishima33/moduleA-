@@ -568,7 +568,7 @@ class Views:
         response['display_revision'] = None
         if module_id in ('A03','A04','A05','A06','A07') and not historical and not rescue_result:
             from .display_revisions import info as display_revision_info
-            value=display_revision_info(self,None,study_id)
+            value=display_revision_info(self,None,study_id,workflow=shared_read_workflow)
             if not value.get('current') and module_id in ('A03','A04','A05'):
                 from .module_display_read import project
                 value['module_current']=project(workflow,real,module_id)
@@ -626,7 +626,7 @@ class Views:
         response['plan_a05_display'] = None
         if module_id == 'A05' and not historical:
             from .plan_a05_display import info as a05_display_info
-            display=a05_display_info(self,None,study_id)
+            display=a05_display_info(self,None,study_id,workflow=shared_read_workflow)
             if display['supported']:response['plan_a05_display']=display
             from ..core.plan_a05 import info as a05_info
             from .plan_a05_view import execution_blocker as a05_blocker

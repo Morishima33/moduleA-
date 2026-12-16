@@ -1,4 +1,5 @@
 // A01 复核入口只展示当前运行已归档的数量，入血证据单列。
+import { locateStage } from '../lib/locateStage';
 import type { ModuleView } from '../api/types';
 
 /** 只有实际提供的数字才展示，保留明确为零的项目。 */
@@ -45,6 +46,7 @@ export default function FormulaReviewSummary({ view }: { view: ModuleView }) {
       <p className="small muted">新增候选单独登记。只有已核实的靶点关系参与交集。</p>
       <button type="button" onClick={() => locate('blood-component-evidence')}>查看入血成分和来源</button>
     </>}
+    <div><button type="button" onClick={() => locateStage('a01-pending-inputs')}>查看靶点核验记录</button></div>
     <button type="button" className="formula-go" onClick={() => locate('formula-decision')}>填写复核决定 ↓</button>
   </section>;
 }

@@ -1,9 +1,9 @@
 // 文件用途：展示后台自动分析的进度、阶段结果与报告下载。
 import { Alert, Button, Skeleton } from 'antd';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { api, ApiError, apiUrl, errorText } from '../api/client';
-import type { AutomaticPipelineInfo, AutomaticPipelineStage, AutomaticPreviewStage } from '../api/types';
-import { useApp } from '../lib/appContext';
+import { api, apiUrl, errorText } from '../api/client';
+import type { AutomaticPipelineStage, AutomaticPreviewStage } from '../api/types';
+import { AutomaticStartButton, useAutomaticStart } from '../components/AutomaticStart';
 import { hrefFor } from '../lib/route';
 import { stateStyle } from '../lib/theme';
 
@@ -131,6 +131,10 @@ function StageResult({ studyId, stage, primary }: {
     </dl>}
     {stage.run_id && previewStates.has(stage.state) && hasPreview(stage.stage) &&
       <ReadStagePreview key={`${studyId}:${stage.exploratory_id ?? stage.run_id}`} studyId={studyId} stage={stage.stage} runId={stage.run_id} />}
+    {resultModules.has(moduleId) && <div className="automatic-stage-head">
+      <a href={hrefFor({page:'study', studyId, moduleId, focus:'action'})}>查看当前进度与复核</a>
+      <a href={hrefFor({page:'study', studyId, moduleId, focus:'inputs'})}>补充资料</a>
+    </div>}
     {stage.run_id && !stage.exploratory_id && resultModules.has(moduleId) && <div>
       <a href={hrefFor({ page: 'study', studyId, moduleId, runId: stage.run_id })}>
         {stage.stage === 'A06' ? (moduleId === 'A06_PREP' ? '查看准备结果和缺项' : '查看完整矩阵')
@@ -154,77 +158,11 @@ function StageResult({ studyId, stage, primary }: {
 
 /** 主入口仅读轻量进度。开始分析由用户点击触发，后续操作由后台接续。 */
 export default function AutomaticPipelinePage({ studyId }: { studyId: string }) {
-  const { refreshTick, bumpRefresh, trackTasks, openTasks } = useApp();
-  const [info, setInfo] = useState<AutomaticPipelineInfo | null>(null);
-  const [readError, setReadError] = useState('');
-  const [startError, setStartError] = useState('');
-  const [legacy, setLegacy] = useState(false);
-  const [starting, setStarting] = useState(false);
-  const [reload, setReload] = useState(0);
-  const startLock = useRef(false);
-  const running = useRef(false);
+  const control = useAutomaticStart(studyId);
+  const { info, readError, startError, activeTask } = control;
+  if (control.legacy) return <Suspense fallback={<Skeleton active />}><SystemPipelinePage studyId={studyId} /></Suspense>;
 
-  useEffect(() => {
-    let active = true;
-    let timer: number | undefined;
-
-    /** 请求完成后再安排下一次读取，切走页面时暂停轮询。 */
-    async function read() {
-      if (document.visibilityState !== 'hidden') {
-        try {
-          const value = await api.automaticPipeline(studyId);
-          if (!active) return;
-          running.current = value.state === 'running';
-          setLegacy(!value.supported);
-          setInfo(value);
-          setReadError('');
-        } catch (error) {
-          if (!active) return;
-          if (error instanceof ApiError && error.status === 404) {
-            setLegacy(true);
-            return;
-          }
-          setReadError(errorText(error));
-        }
-      }
-      if (active && running.current) timer = window.setTimeout(() => { void read(); }, 4000);
-    }
-
-    void read();
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [studyId, refreshTick, reload]);
-
-  /** 提交时绑定当前版本，失败或版本变化后先读取服务器实际状态。 */
-  async function start() {
-    const hash = info?.expected_input_hash;
-    if (!info?.can_start || !hash || readError || startLock.current) return;
-    startLock.current = true;
-    setStarting(true);
-    setStartError('');
-    try {
-      const result = await api.startAutomaticPipeline(studyId, hash);
-      trackTasks([result.task]);
-      if (result.task.state === 'running' || result.task.state === 'queued') {
-        running.current = true;
-        setInfo(old => old && ({
-          ...old, state: 'running', can_start: false, task_id: result.task.task_id,
-          message_zh: result.message_zh,
-        }));
-      } else if (result.task.state === 'failed') {
-        setStartError(result.task.error_zh ?? result.message_zh);
-      }
-    } catch (error) {
-      setStartError(errorText(error));
-    } finally {
-      bumpRefresh();
-      startLock.current = false;
-      setStarting(false);
-    }
-  }
-
-  if (legacy) return <Suspense fallback={<Skeleton active />}><SystemPipelinePage studyId={studyId} /></Suspense>;
-
-  const status = info ? pipelineStates[info.state] : null;
+  const status = info ? pipelineStates[activeTask && info.state === 'idle' ? 'running' : info.state] : null;
   const statusColors = stateStyle(status?.tone);
   const activeStages = info?.stages.filter(stage => stage.state === 'running').map(stageLabel) ?? [];
   const stages = new Map(info?.stages.map(stage => [stage.stage, stage]));
@@ -232,9 +170,10 @@ export default function AutomaticPipelinePage({ studyId }: { studyId: string }) 
     <section className="card stack">
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 }}>
         <h1 style={{ margin: 0, fontSize: 24 }}>{info?.study_label_zh || '自动分析'}</h1>
-        <div className="automatic-stage-head">
+        <div className="automatic-stage-head" id="automatic-pipeline-actions">
+          <AutomaticStartButton control={control} />
           <Button href={hrefFor({ page: 'study', studyId, moduleId: 'A00' })}>研究登记</Button>
-          <Button onClick={() => openTasks(info?.task_id ?? undefined)}>后台任务</Button>
+          {!activeTask && <Button onClick={() => control.openTasks()}>后台任务</Button>}
         </div>
       </div>
       {status && <div className="stack" role="status">
@@ -244,18 +183,14 @@ export default function AutomaticPipelinePage({ studyId }: { studyId: string }) 
       </div>}
       {!info && !readError && <Skeleton active title={false} paragraph={{ rows: 2 }} />}
       {readError && <Alert type="error" showIcon message={readError}
-        action={<Button onClick={() => setReload(value => value + 1)}>刷新状态</Button>} />}
+        action={<Button onClick={control.reload}>刷新状态</Button>} />}
       {startError && <Alert type="error" showIcon message={startError} />}
       {!!info?.blockers?.length && <ul style={{ margin: 0, paddingInlineStart: 22 }}>
         {info.blockers.map((reason, index) => <li key={index}>{reason}</li>)}
       </ul>}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        {info?.can_start && <Button type="primary" loading={starting}
-          disabled={!info.expected_input_hash || !!readError} onClick={() => { void start(); }}>
-          {info.state === 'partial' ? '补算缺项' : '开始分析'}
-        </Button>}
-        {!!info?.blockers?.length && <Button href={hrefFor({ page: 'creation-sources', studyId, sourceSection: 'disease' })}>查看研究资料</Button>}
-      </div>
+      {!!info?.blockers?.length && <div>
+        <Button href={hrefFor({ page: 'creation-sources', studyId, sourceSection: 'disease' })}>查看研究资料</Button>
+      </div>}
     </section>
     {!!info?.downloads?.length && <section className="card stack">
       <h2 style={{ margin: 0, fontSize: 18 }}>{info.state === 'partial' ? '下载部分结果报告' : '下载报告'}</h2>

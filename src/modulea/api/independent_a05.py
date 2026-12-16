@@ -70,19 +70,27 @@ def completed(app, sid, task_id):
 def result(app, req, sid, task_id):
     """由已核准任务作用域生成文件下载入口。"""
     _, value = completed(app, sid, task_id)
-    files = [dict(key=key, name=model.FILES[key][0], bytes=ref['bytes'],
-                  download_url=f'/api/v1/studies/{sid}/analysis-plan/independent-a05/{task_id}/files/{key}')
-             for key, ref in value['files'].items()]
+    revised = value.pop('translation_revision', {}).get('files', {})
+    files = []
+    for key, original in value['files'].items():
+        ref = revised.get(key, original)
+        route = key + '_v2' if key in revised else key
+        files.append(dict(key=key, name=model.FILES[key][0], bytes=ref['bytes'],
+                     download_url=f'/api/v1/studies/{sid}/analysis-plan/independent-a05/{task_id}/files/{route}'))
     return dict(value, files=files)
 
 
 def download(app, req, sid, task_id, key):
     """返回本次实际校验过的同一份附件字节。"""
     folder, value = completed(app, sid, task_id)
-    if key not in model.FILES:
+    refs = value['files']
+    if key.endswith('_v2'):
+        refs = value.get('translation_revision', {}).get('files', {})
+        key = key[:-3]
+    if key not in model.FILES or key not in refs:
         raise not_found('独立 A05 附件')
     name, mime = model.FILES[key]
     try:
-        return 'download', model.read_checked(folder, value['files'][key]), name, mime
+        return 'download', model.read_checked(folder, refs[key]), name, mime
     except ContractError as error:
         raise ApiError(503, 'ARCHIVE_UNAVAILABLE', str(error)) from error

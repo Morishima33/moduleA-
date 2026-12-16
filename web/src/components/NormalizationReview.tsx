@@ -38,12 +38,20 @@ export default function NormalizationReview({ studyId, info, scopeDirty = false 
     <Alert type="warning" showIcon message={info.scope_note_zh} style={{ marginBottom: 12 }} />
     {!info.enabled && <Alert type="warning" showIcon message={info.disabled_reason_zh} style={{ marginBottom: 12 }} />}
     {scopeDirty && <Alert type="warning" showIcon message="请先保存第 2 步的范围修改，再重新核查身份。当前预览仍对应修改前的范围。" style={{marginBottom: 12}} />}
-    {info.requires_a01_approval && <Alert type="info" showIcon message="可先核查疾病基因。生成结果前，请先通过 A01 复核。"
-      action={<Button href={hrefFor({page:'study', studyId, moduleId:'A01'})}>去复核 A01</Button>} />}
+    {!preview && info.requires_a01_approval && <Alert type="info" showIcon message="可先核查疾病基因。生成结果前，请先通过 A01 复核。"
+      action={<Button href={hrefFor({page:'study', studyId, moduleId:'A01',focus:'action'})}>去复核 A01</Button>} />}
     {!preview && <Button type="primary" disabled={disabled} loading={busy} onClick={() => submit('preview')}>核查基因身份</Button>}
     {preview && <>
       <section id="normalization-confirmation" style={{ border: '2px solid #0F5E6E', borderRadius: 10, padding: 16, marginBottom: 16, scrollMarginTop: 90 }}>
       <h3 style={{ marginTop: 0 }}>第 4 步：确认身份处理并生成结果</h3>
+      <h3>身份核查预览（尚未生成待复核结果）</h3>
+      <Table size="small" rowKey="module" pagination={false} dataSource={preview.modules} columns={[
+        { title: '模块', dataIndex: 'module' },
+        { title: '预览可匹配基因数', render: (_, row) => String(row.summary['标准化基因数']) },
+        { title: '待处理身份问题组', render: (_, row) => String(row.summary['身份问题组数']) },
+      ]} />
+    {info.requires_a01_approval && <Alert type="info" showIcon message="可先核查疾病基因。生成结果前，请先通过 A01 复核。"
+      action={<Button href={hrefFor({page:'study', studyId, moduleId:'A01',focus:'action'})}>去复核 A01</Button>} />}
       <Alert type="info" showIcon message="目前只有预览，整体复核未开放" description="确认处理并生成结果后，可在页首点击“复核 A02”。" style={{ marginBottom: 12 }} />
       {hasIssues && <p>请查看下方已展开的身份例外。程序无法唯一确定这些条目的标准身份，请决定本次是否不采用。</p>}
       {preview.modules.filter(m => m.identity_issues.length > 0).map(m => <div key={m.module}>
@@ -64,12 +72,6 @@ export default function NormalizationReview({ studyId, info, scopeDirty = false 
       <Button type="primary" disabled={disabled || info.requires_a01_approval || !confirmed || !reviewer.trim() || !note.trim() || (hasIssues && !omit) || (hasSourceException && !sourceException)} onClick={() => submit('publish')}>确认处理并生成待复核结果</Button>
       <p className="small muted">请填写核验人和依据，勾选需要的例外处理与范围确认后提交。</p>
       </section>
-      <h3>身份核查预览（尚未生成待复核结果）</h3>
-      <Table size="small" rowKey="module" pagination={false} dataSource={preview.modules} columns={[
-        { title: '模块', dataIndex: 'module' },
-        { title: '预览可匹配基因数', render: (_, row) => String(row.summary['标准化基因数']) },
-        { title: '待处理身份问题组', render: (_, row) => String(row.summary['身份问题组数']) },
-      ]} />
       <Collapse style={{ marginTop: 12 }} items={[{ key: 'refresh-preview', label: '需要重新核查时展开', children: <Button disabled={disabled} loading={busy} onClick={() => submit('preview')}>重新核查基因身份（只更新预览）</Button> }]} />
     </>}
     {notice && <Alert showIcon message={notice} style={{ marginTop: 12 }} />}

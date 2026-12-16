@@ -11,6 +11,8 @@ import { stateStyle, taskColor } from '../lib/theme';
 import { StatusPill } from './common';
 import DataTabs from './DataTabs';
 import FormulaReviewSummary from './FormulaReviewSummary';
+import StageInputs from './StageInputs';
+import StageReviewSummary from './StageReviewSummary';
 import StageAction from './StageAction';
 import IntersectionInputReview, { DiseaseScopeAdvice, useDiseaseScopeAdvice } from './IntersectionInputReview';
 import DockingCandidates from './DockingCandidates';
@@ -79,9 +81,10 @@ const stIsStale = (view:ModuleView) => view.state.code === 'stale';
 const BOXED = new Set(['idle', 'ready', 'running', 'incomplete', 'failed', 'waiting', 'empty', 'stale', 'unavailable']);
 
 /** 模块页 */
-export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, intersectionViews, inlineFormula }: {
-  studyId: string; view: ModuleView; reviewSlot?: ReactNode; inlineFormula?: boolean; downstreamSlot?: ReactNode; intersectionViews?: ModuleView[];
+export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, intersectionViews, inlineReview, showSupplement }: {
+  studyId: string; view: ModuleView; reviewSlot?: ReactNode; inlineReview?: boolean; showSupplement?: boolean; downstreamSlot?: ReactNode; intersectionViews?: ModuleView[];
 }) {
+  const [importRequest, setImportRequest] = useState(0);
   const [keggPending, setKeggPending] = useState(false); // 本地未保存勾选只控制旧图可见性。
   const [scopeDirty, setScopeDirty] = useState(false); // 仅阻止使用未保存的本页范围继续核查。
   const [identityEvidenceOpen, setIdentityEvidenceOpen] = useState(false); // 打开证据区后再挂载补查组件。
@@ -90,10 +93,11 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
   const showScopeAdvice = !view.historical && view.module.module_id === 'A02' && !!view.disease_scope;
   const scopeAdvice = useDiseaseScopeAdvice(studyId, showScopeAdvice ? view.run?.run_id : undefined);
   const autoScopeState = scopeAdvice.advice?.auto_state;
-  const autoScopeActive = (autoScopeState && autoScopeState !== 'idle') || scopeAdvice.loading;
+  const autoScopeActive = autoScopeState === 'running' || scopeAdvice.loading;
+  // 自动处理结束后仍允许回看、修正原范围。后台进行中不并发编辑。
   const showManualScope = !showScopeAdvice || (!autoScopeActive && (!!scopeAdvice.advice || !!scopeAdvice.error));
   if (view.trial_preparation && !view.historical) {
-    return <div className="stack"><StageAction view={view}/><TrialPreparation info={view.trial_preparation} label={view.state.label_zh}
+    return <div className="stack"><StageAction view={view}/><StageInputs studyId={studyId} view={view} onImport={() => {}}/><TrialPreparation info={view.trial_preparation} label={view.state.label_zh}
       guide={view.operation_guide && <ModuleOperationGuide studyId={studyId} moduleId={view.module.module_id} info={view.operation_guide}/>}/>
       {reviewSlot && <div id="module-review-panel">{reviewSlot}</div>}{downstreamSlot}</div>;
   }
@@ -164,19 +168,21 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
         </div>
       </section>
 
-      {inlineFormula && reviewSlot && <section id="module-review-panel" className="formula-review" aria-label="A01 本批结果和复核决定">
-        <FormulaReviewSummary view={view} />
+      {!view.historical && <StageInputs studyId={studyId} view={view} onImport={() => setImportRequest(n => n + 1)} />}
+      {inlineReview && reviewSlot && <section id="module-review-panel" className="formula-review" aria-label={m.module_id + ' 本批结果和复核决定'}>
+        {m.module_id === 'A01' && view.input_audit?.formula?.run_id === view.run?.run_id && !view.review.already_approved
+          ? <FormulaReviewSummary view={view} /> : <StageReviewSummary view={view} />}
         <div id="formula-decision">{reviewSlot}</div>
       </section>}
 
       {m.module_id === 'A03' && !readyStage && !view.historical && view.plan_stages?.plan_mode === 'personalized' &&
         (!view.run || stIsStale(view)) && <IntersectionInputReview key={view.plan_stages.expected_input_hash}
-          studyId={studyId} planId={view.plan_stages.expected_plan_id} inputViews={intersectionViews} busy={view.tasks.some(task => task.state === 'queued' || task.state === 'running')} />}
+          studyId={studyId} planId={view.plan_stages.expected_plan_id} blockers={view.plan_stages.stages.find(s => s.stage === 'A03')?.blockers} inputViews={intersectionViews} busy={view.tasks.some(task => task.state === 'queued' || task.state === 'running')} />}
       {!view.historical && st.code === 'idle' && !(m.module_id === 'A03' && view.plan_stages?.plan_mode === 'personalized' && !view.run) && m.depends_on.length > 0 && <details id="stage-prerequisites" className="card">
         <summary>前置步骤</summary>
         <p>{st.reason_zh || '请检查以下阶段的结果和复核状态。'}</p>
         <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
-          {m.depends_on.map(id => <Button key={id} href={hrefFor({page:'study', studyId, moduleId:id})}>查看 {id}</Button>)}
+          {m.depends_on.map(id => <Button key={id} href={hrefFor({page:'study', studyId, moduleId:id, focus:'action'})}>查看 {id}</Button>)}
         </div>
       </details>}
       {m.module_id === 'A01' && view.run && (!view.historical || view.blood_component_evidence) &&
@@ -184,9 +190,9 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
           studyId={view.historical ? undefined : studyId} runId={view.run.run_id} />}
       {m.module_id === 'A01' && !!view.run && !view.historical && <A01PendingInputs key={view.run.run_id} studyId={studyId} />}
       {!view.historical && (m.module_id === 'A01' || m.module_id === 'A03') &&
-        <SupplementalTargets studyId={studyId} readOnly={m.module_id === 'A03'} />}
-      {!view.historical && m.module_id === 'A05' && <IndependentA05 studyId={studyId} />}
-      {view.operation_guide && !systemA01 && !historicalDisease && <ModuleOperationGuide studyId={studyId} moduleId={m.module_id} info={view.operation_guide} pending={m.module_id === 'A05' && keggPending}
+        <SupplementalTargets key={studyId + m.module_id} studyId={studyId} showSupplement={showSupplement} openRequest={importRequest} readOnly={m.module_id === 'A03'} />}
+      {!view.historical && m.module_id === 'A05' && <div id="independent-a05"><IndependentA05 studyId={studyId} importRequest={importRequest} /></div>}
+      {view.operation_guide && st.code !== 'idle' && !systemA01 && !historicalDisease && <ModuleOperationGuide studyId={studyId} moduleId={m.module_id} info={view.operation_guide} pending={m.module_id === 'A05' && keggPending}
         onLocate={target => {if (target === 'module-enrichment-confirmation') setEnrichmentNavigation(n => n + 1);}}/>}
       {view.creation_plan&&<CreationPlan studyId={studyId} info={view.creation_plan}/>}
       {!view.historical&&m.module_id==='A06_PREP'&&view.receptor_rescue_available&&app.session?.capabilities.system_pipeline&&
@@ -242,7 +248,9 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
       {view.automatic_docking && <Collapse items={[{key:'legacy', label:'原分步流程与历史资料（可追溯）', children:<div className="stack">{view.docking_coverage ? <DockingCoverage studyId={studyId} info={view.docking_coverage}/> : view.docking_preparation && <DockingPreparation studyId={studyId} info={view.docking_preparation}/>}</div>}]}/>}
       {view.enrichment_display && <div id="module-enrichment-confirmation"><EnrichmentConfirmation studyId={studyId} info={view.enrichment_display} onPendingChange={setKeggPending} navigationRequest={enrichmentNavigation}/></div>}
       {/* 待核验事项紧接标题；证据直接展开，不藏在结果末尾。 */}
-      {!view.historical && !oldIntersection && <div id="module-focus"><FocusSection items={view.focus} evidence={sp.ppi_identity ? <IdentityReview studyId={studyId} view={view} data={sp.ppi_identity} /> : undefined} /></div>}
+      {!view.historical && !oldIntersection && (view.focus.some(item => item.tier === 'must_handle') || sp.ppi_identity) && <div id="module-focus"><FocusSection items={view.focus} />
+        {sp.ppi_identity && <section id="ppi-identity-evidence" className="card"><IdentityReview studyId={studyId} view={view} data={sp.ppi_identity} /></section>}
+      </div>}
       {m.module_id === 'A02' && !view.historical && view.source_uploads && <SourceUploads studyId={studyId} moduleId={m.module_id} info={view.source_uploads} />}
       {showScopeAdvice && <section className="card" id={showManualScope ? 'disease-ai-advice' : 'disease-scope-review'}>
         <h2>疾病范围后台核验</h2>
@@ -256,7 +264,7 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
       {view.historical && sp.ppi_identity && <section className="card"><h2>历史身份问题清单（只读）</h2><IdentityReview studyId={studyId} view={view} data={sp.ppi_identity} /></section>}
       {!sp.ppi_identity && view.identity_plan?.latest && <section className="card"><h2>身份核验方案与应用结果</h2><IdentityPlanStatus info={view.identity_plan} /></section>}
       {/* 窄屏时整体复核栏也在结果之前。 */}
-      {reviewSlot && !inlineFormula && <div id="module-review-panel">{reviewSlot}</div>}
+      {reviewSlot && !inlineReview && <div id="module-review-panel">{reviewSlot}</div>}
 
       {/* 状态说明框：失败、等待资料、空结果、已失效等 */}
       {showBox && (
@@ -290,7 +298,7 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
       {view.source_uploads && !systemA01 && (m.module_id !== 'A02' || view.historical) && <div id="module-source-inputs"><SourceUploads studyId={studyId} moduleId={m.module_id} info={view.source_uploads} /></div>}
 
       {/* 需要知悉 */}
-      {!oldIntersection && <KnowSection items={view.focus} evidence={!view.historical && sp.ppi_identity ? <IdentityReview studyId={studyId} view={view} data={sp.ppi_identity} /> : undefined} />}
+      {!oldIntersection && <KnowSection items={view.focus} />}
       <div id="module-results" className="stack">
       {view.system_receptor_selection&&<SystemReceptorSelection studyId={studyId} info={view.system_receptor_selection}/>}
       <PreviousIntersection collapsed={oldIntersection}>

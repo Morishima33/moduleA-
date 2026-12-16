@@ -32,7 +32,7 @@ export default function BloodComponentEvidence({ evidence, studyId, runId }: { e
   }
   return <section className="card" id="blood-component-evidence">
     <h2 style={{ marginTop: 0 }}>入血成分证据</h2>
-        {studyId && runId && <details>
+        {studyId && runId && <details id="blood-upload">
       <summary>上传入血成分表</summary>
       <p>Excel 第一行填「入血成分」「文献来源」。可选填「来源库」「来源编号」「PubChem CID」供核对。</p>
       <input ref={fileInput} aria-label="入血成分 Excel" type="file" accept=".xlsx" disabled={busy} onChange={e => setInput(e.target.files?.[0])} />

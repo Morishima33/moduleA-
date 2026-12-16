@@ -1050,7 +1050,7 @@ GET `/studies/{sid}/analysis-plan/a02-scope-advice` 只读取当前运行绑定�
 ## 2026-12 独立富集与补充靶点预览
 
 - GET/POST `/studies/{sid}/analysis-plan/supplemental-targets` 读取或生成同一 A00/A01/A02 绑定的扩展交集预览。POST 收 `expected_input_hash`、`identifiers`、`source`，只采用原 HGNC 规则唯一核对的输入，保留待核明细。登记独立图表，不替换正式 A01/A03。已登记附件由 `/{revision_id}/venn` 和 `/{revision_id}/csv` 下载。
-- `/studies/{sid}/analysis-plan/independent-a05` 为独立 GO/KEGG 富集。GET 返回配置和任务列表。POST 接受 Excel 预检绑定的工作表与列，或基因清单文本，进入后台任务。POST `/preview` 只接受一份 Excel 的 multipart `upload`。GET `/{task_id}` 与 `/{task_id}/files/{key}` 读取已登记结果。正式 A05 状态、历史和人工复核原样保留。
+- `/studies/{sid}/analysis-plan/independent-a05` 为独立 GO/KEGG 富集。GET 返回配置和任务列表。POST 接受 Excel 预检绑定的工作表与列，基因清单文本或 {mode:"supplement", revision_id}，进入后台任务。补充交集只取本研究当前已核实的预览，入队、执行和发布前核对批次，拒绝外传基因行、身份待核与空交集。POST `/preview` 只接受一份 Excel 的 multipart `upload`。GET `/{task_id}` 与 `/{task_id}/files/{key}` 读取已登记结果。同一任务如有校译附件，返回独立的 report_v2、pdf_zh_v2 下载地址，原下载地址与统计不变。正式 A05 状态、历史和人工复核原样保留。
 
 - A02 外部模型显式读取 `MODULEA_A02_AI_API_URL`、`MODULEA_A02_AI_MODEL`、`MODULEA_A02_AI_API_KEY`，只接受服务器设置的 HTTPS 协议入口；浏览器不接收凭据。
 - 独立 A05 从 `[paths].traditional_source_root` 或 `MODULEA_TRADITIONAL_SOURCE_ROOT` 取得已归档的传统注释来源。未设置时仅检查项目数据根已有的固定来源。

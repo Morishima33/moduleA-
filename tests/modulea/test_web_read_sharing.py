@@ -99,6 +99,12 @@ class SharedViewTests(unittest.TestCase):
             self.assertEqual(len(calls), 2)
 
     def test_changed_manifest_and_task_do_not_join_inflight_cards(self):
+        for trashed in (False, True):
+            with self.subTest(trashed=trashed):
+                self.check_changed_card(trashed)
+
+    def check_changed_card(self, trashed):
+        """旧读必须重查新版；若重查发现转入回收站，原列表必须拒收。"""
         manifest = {"study_id": "study_test", "version": 1}
         kernel, tasks = self.kernel_for([manifest]), Mock()
         tasks.active_for.return_value = None
@@ -108,11 +114,12 @@ class SharedViewTests(unittest.TestCase):
 
         def card(*args, **kwargs):
             self.assert_read_scope(args[0])
-            calls.append(1)
+            version = manifest["version"]
+            calls.append(version)
             if len(calls) == 1:
                 entered.set()
                 self.assertTrue(release.wait(10))
-            return {"_states": {}}
+            return {"study": {"trashed": trashed if len(calls) == 4 else False, "version": version}, "_states": {}}
 
         with patch.object(views, "study_card", side_effect=card), ThreadPoolExecutor(2) as pool:
             first = pool.submit(views._card_batch)
@@ -120,15 +127,18 @@ class SharedViewTests(unittest.TestCase):
             try:
                 manifest["version"] = 2
                 self.write_manifest(manifest)
-                self.assertEqual(pool.submit(views._card_batch).result(5), [{"_states": {}}])
+                self.assertEqual(pool.submit(views._card_batch).result(5), [{"study": {"trashed": False, "version": 2}, "_states": {}}])
                 tasks.active_for.return_value = {"state": "running"}
-                self.assertEqual(pool.submit(views._card_batch).result(5), [{"_states": {}}])
+                self.assertEqual(pool.submit(views._card_batch).result(5), [{"study": {"trashed": False, "version": 2}, "_states": {}}])
                 self.assertEqual(len(calls), 3)
             finally:
                 release.set()
-            # 新版本独立组装保持原断言；旧请求遇到真实登记替换，须由退出复验拒绝旧快照。
-            with self.assertRaisesRegex(ContractError, "登记已改变"):
-                first.result()
+            if trashed:
+                with self.assertRaisesRegex(ContractError, "登记已改变"):
+                    first.result()
+            else:
+                self.assertEqual(first.result()[0]["study"], {"trashed": False, "version": 2})
+            self.assertEqual(calls, [1, 2, 2, 2])
             self.assertFalse(views._cards_flight._pending)
 
     def test_result_sharing_version_boundary_and_failure_retry(self):

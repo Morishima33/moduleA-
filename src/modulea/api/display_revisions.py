@@ -119,10 +119,12 @@ def _info(app,sid,workflow):
     return dict(value,current=_current(workflow,sid,value['current']) if value['current'] else None,history=history)
 
 
-def info(app,req,sid):
+def info(app,req,sid,*,workflow=None):
     """GET只读归档，不生成图片、译名、任务或Word。"""
-    workflow=app.kernel.read_workflow()
+    workflow=workflow or app.kernel.read_workflow()
     try:
+        if getattr(workflow,'_view_cache',None) is not None:
+            return _info(app,sid,workflow)
         with workflow.handoff_read_cache():return _info(app,sid,workflow)
     except (ContractError,OSError,KeyError,ValueError) as error:
         raise ApiError(503,'ARCHIVE_UNAVAILABLE','展示归档未通过核验：'+str(error),retryable=True) from error

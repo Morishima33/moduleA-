@@ -30,7 +30,10 @@ export function useAutomaticStart(studyId: string) {
       try {
         const value = await api.automaticPipeline(studyId);
         if (!active) return;
+        // 工作台从运行转为结束时同步研究页，避免侧栏和当前结果停留在旧任务。
+        const finished = polling && value.state !== 'running' && !value.task_id;
         polling = value.state === 'running' || Boolean(value.task_id);
+        if (finished) bumpRefresh();
         setLegacy(!value.supported);
         setInfo(value);
         setReadError('');
@@ -55,7 +58,7 @@ export function useAutomaticStart(studyId: string) {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', refreshOnReturn);
     };
-  }, [studyId, refreshTick, reloadCount]);
+  }, [studyId, refreshTick, reloadCount, bumpRefresh]);
 
   const activeTask = !info?.can_start && info?.task_id ? info.task_id : undefined;
   const canStart = Boolean(info?.can_start && info.expected_input_hash && !readError);

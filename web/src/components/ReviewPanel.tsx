@@ -7,6 +7,7 @@ import type { Decision, ModuleView, Task } from '../api/types';
 import { decisionLabel, useApp } from '../lib/appContext';
 import { fmtTime } from '../lib/format';
 import { stateStyle } from '../lib/theme';
+import { locateStage } from '../lib/locateStage';
 import { hrefFor } from '../lib/route';
 import BatchReviewModal from './BatchReviewModal';
 import DecisionPicker from './DecisionPicker';
@@ -163,7 +164,7 @@ export default function ReviewPanel({ studyId, view, onSaved, onStale }: Props) 
     return <Box title="A03 集中复核">
       {view.state.reason_zh && <span className="small">{view.state.reason_zh}</span>}
       {!!r.blockers?.length && <ReviewBlockers studyId={studyId} blockers={r.blockers} />}
-      <a href={hrefFor({ page: 'study', studyId, moduleId: 'A03' })}>前往 A03 核对两侧资料</a>
+      <a href={hrefFor({ page: 'study', studyId, moduleId: 'A03', focus: 'action' })}>前往 A03 核对两侧资料</a>
     </Box>;
   }
 
@@ -224,7 +225,7 @@ export default function ReviewPanel({ studyId, view, onSaved, onStale }: Props) 
       {view.special.ppi_identity && (view.special.ppi_identity.scope_kind === 'explicit_bound_test_decision' && view.special.ppi_identity.handoff_blocked === false
         ? <Alert type="info" showIcon style={{ marginBottom: 12 }} message="本批身份未决与适用范围" description={view.special.ppi_identity.note_zh} />
         : !r.blockers?.length && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="请先完成身份核验" description="待核清单已在页面标题下展开。这里保存整体复核意见，不会自动解决身份问题。" />)}
-      {view.normalization && !r.blockers?.length && <Button onClick={() => document.getElementById(view.normalization?.preview ? 'normalization-confirmation' : 'normalization-review')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>{view.normalization.preview ? '前往确认身份处理并生成结果' : '前往基因身份核查'}</Button>}
+      {view.normalization && !r.blockers?.length && <Button onClick={() => locateStage(view.normalization?.preview ? 'normalization-confirmation' : 'normalization-review')}>{view.normalization.preview ? '前往确认身份处理并生成结果' : '前往基因身份核查'}</Button>}
       <Form form={form} layout="vertical" requiredMark={false} disabled={!!saving}>
         {/* 决定：三选一 */}
         <Form.Item name="decision" label="决定" rules={[{ required: true, message: '请选择决定' }]} style={{ marginBottom: 12 }}>

@@ -6,9 +6,9 @@ from ..core import plan_a05_display as core
 from .errors import ApiError,from_contract
 
 
-def info(app,req,sid):
+def info(app,req,sid,*,workflow=None):
     """资格和同批已归档图件链接来自服务端，不根据前端数值猜测。"""
-    value=core.info(app.kernel.workflow(),sid)
+    value=core.info(workflow or app.kernel.workflow(),sid)
     if value['supported'] and app.tasks.active_for(sid):
         value['enabled']=False;value['blockers'].append('请等待当前研究后台任务结束')
     if value.get('current'):

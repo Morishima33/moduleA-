@@ -151,14 +151,14 @@ class InheritedReadGuardTests(TestCase):
         from modulea.devtools.demo_data import build
         from modulea.config import Settings
         from modulea.api.server import create_server
-        from modulea.core.inherited_read_evidence import InheritedReadEvidence
+        from modulea.core.http_read_evidence import HttpReadEvidence
         data=self.root/'http_demo';sid=build(data)
         server,app=create_server(Settings(data_root=data,runtime_dir=self.root/'http_runtime'),0)
         expected=app.views.module(sid,'A07')
         manifest=app.kernel.read_workflow().load(sid);home=data/'studies'/sid
         rid=manifest['current']['A07']
         result=json.loads((home/manifest['runs'][rid]['result_file']['path']).read_text('utf-8'))
-        target=home/result['files'][-1]['path'];original=InheritedReadEvidence.finish;tamper=[];scopes=[]
+        target=home/result['files'][-1]['path'];original=HttpReadEvidence.finish;tamper=[];scopes=[]
         def finish(evidence):
             scopes.append(evidence)
             if tamper:
@@ -169,7 +169,7 @@ class InheritedReadGuardTests(TestCase):
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         try:
             url=f'http://127.0.0.1:{server.server_address[1]}/api/v1/studies/{sid}/modules/A07'
-            with patch.object(InheritedReadEvidence,'finish',finish):
+            with patch.object(HttpReadEvidence,'finish',finish):
                 with urlopen(url,timeout=30) as response:self.assertEqual(json.load(response),expected)
                 self.assertEqual(len(scopes),1)
                 self.assertGreater(scopes[0].stats['exit_sha_checks'],0)

@@ -254,3 +254,11 @@ a:hover { color: #0A4350; }
   .formula-review { grid-template-columns: minmax(0, 1fr); }
   .formula-summary .formula-go { display: block; }
 }
+
+.stage-inputs { align-self: stretch; min-width: 0; scroll-margin-top: 90px; }
+.stage-inputs summary { color: #0f5e6e; cursor: pointer; width: fit-content; }
+.stage-inputs[open] { padding: 12px 16px; background: white; border: 1px solid #dce1e5; border-radius: 12px; }
+.stage-inputs > div { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.stage-inputs p { margin: 8px 0 0; }
+.formula-summary dd { white-space: normal; overflow-wrap: anywhere; text-align: right; min-width: 0; }
+.formula-summary dt { flex-shrink: 0; max-width: 60%; }

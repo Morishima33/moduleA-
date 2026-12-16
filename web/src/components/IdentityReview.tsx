@@ -48,7 +48,7 @@ export default function IdentityReview({ studyId, view, data }: { studyId: strin
   }
   return <div className="identity-review">
     <div className="identity-review-heading">
-      <strong>身份核验清单</strong><Tag color="orange">{data.total}项待核验</Tag>
+      <strong>身份核验清单</strong>{data.handoff_blocked === false ? <Tag>{data.total} 项记录 · 不阻断本批</Tag> : <Tag color="orange">{data.total} 项待核验</Tag>}
       {!view.historical && info && <Button type="primary" disabled={!info.enabled} onClick={() => openPlan(data.rows.map(r => r.target_id))}>选择补查范围</Button>}
       {list && <Button size="small" href={fileUrl(studyId, list.key)}>下载本轮清单</Button>}
     </div>

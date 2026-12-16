@@ -25,7 +25,11 @@ class PlanA05DisplayWorkflowTests(unittest.TestCase):
     def setUpClass(cls):
         """用真实R和原生产发布入口建立合成统计，后续不以模拟值代替科学基线。"""
         if not RSCRIPT.is_file():raise unittest.SkipTest('本机未配置固定Rscript，实际R基线测试未执行')
-        cls.env=patch.dict(os.environ,{'MODULEA_RSCRIPT':str(RSCRIPT)});cls.env.start();cls.addClassCleanup(cls.env.stop)
+        # 与任务管理器一致。Windows 在缺失架构变量时通过系统 API 恢复实际值。
+        from modulea.child_environment import child_environment
+        cls.env = patch.dict(os.environ, child_environment(dict(os.environ, MODULEA_RSCRIPT=str(RSCRIPT))))
+        cls.env.start()
+        cls.addClassCleanup(cls.env.stop)
         cls.seed=tempfile.TemporaryDirectory(prefix='a05_display_r_seed_');cls.addClassCleanup(cls.seed.cleanup)
         cls.seed_root=Path(cls.seed.name);w,cls.sid,cls.draft=prepare(cls.seed_root)
         value=plan_contract.info(w,cls.sid)

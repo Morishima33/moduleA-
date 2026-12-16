@@ -1,4 +1,5 @@
 import { Button, message } from 'antd';
+import { locateStage } from '../lib/locateStage';
 import type { ModuleView } from '../api/types';
 
 /** 只定位页面现有操作。决定、提交资格和阶段状态沿用服务器结果。 */
@@ -19,7 +20,7 @@ function action(view: ModuleView, dirty: boolean): [string, string] {
   if (review.can_review && !review.already_approved && review.run_id && !['idle','ready','stale','failed','running','incomplete','unavailable','history'].includes(code)) {
     return ['module-review-panel', review.allowed_decisions.includes('approved') ? '复核 ' + id : '查看待处理事项'];
   }
-  if (id === 'A07' && view.special.report_files?.length) return ['module-report-downloads', '下载报告'];
+  if (id === 'A07' && !review.already_approved && code !== 'stale' && view.special.report_files?.length) return ['module-report-downloads', '下载报告'];
   if (review.already_approved || ['approved','published'].includes(code)) return ['module-review-panel', '查看复核结果'];
   if (view.plan_stages?.stages.some(s => s.stage === id && s.enabled)) return ['plan-stages', '前往执行 ' + id];
   if (id === 'A03' && view.plan_stages?.plan_mode === 'personalized' && (!view.run || code === 'stale')) {
@@ -30,7 +31,10 @@ function action(view: ModuleView, dirty: boolean): [string, string] {
   if (id === 'A05' && view.plan_a05) return ['plan-a05-tasks', '前往富集分析'];
   if (id === 'A06_PREP' && view.plan_preparation_ui) return ['plan-preparation', '查看对接准备'];
   if (id === 'A07' && view.plan_reports) return ['plan-reports', '查看报告生成条件'];
-  if (view.operation_guide && !view.special.system_component_publication && !view.special.historical_disease_source) {
+  if (id === 'A06' && view.automatic_docking) return ['module-automatic-docking', '查看对接和缺项'];
+  if (id === 'A06' && view.plan_scoring) return ['a06-plan-scoring', '查看评分条件'];
+  if (id === 'A01' && view.plan_a01 && !view.special.system_component_publication) return ['plan-a01-tasks','查看方剂计算条件'];
+  if (code !== 'idle' && view.operation_guide && !view.special.system_component_publication && !view.special.historical_disease_source) {
     return ['module-operation-guide', '查看下一步'];
   }
   return ['module-review-panel', '查看当前状态'];
@@ -40,17 +44,7 @@ export default function StageAction({ view, dirty = false }: { view: ModuleView;
   if (view.historical) return null;
   const [target, label] = action(view, dirty);
   function locate() {
-    const area = document.getElementById(target);
-    if (!area) {
-      message.info('当前资料已更新，请刷新页面查看可用操作。');
-      return;
-    }
-    if (area instanceof HTMLDetailsElement) area.open = true;
-    area.tabIndex = -1;
-    area.style.scrollMarginTop = '90px';
-    area.scrollTop = 0;
-    area.focus({ preventScroll: true });
-    area.scrollIntoView({ block: 'start' });
+    if (!locateStage(target) && !locateStage('module-review-panel')) message.info('正在读取本批结果。');
   }
   return <Button id="stage-action" data-target={target} type="primary" onClick={locate}>{label}</Button>;
 }

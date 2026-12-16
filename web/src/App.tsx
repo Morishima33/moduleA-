@@ -225,7 +225,7 @@ export default function App() {
       ) : route.page === 'plan-pockets' && route.studyId ? (
         <PlanPocketPage key={route.studyId} studyId={route.studyId} />
       ) : route.page === 'study' && route.studyId ? (
-        <StudyPage key={route.studyId} studyId={route.studyId} moduleId={route.moduleId} runId={route.runId} />
+        <StudyPage key={route.studyId} studyId={route.studyId} moduleId={route.moduleId} runId={route.runId} focus={route.focus} />
       ) : (
         <HomePage />
       )}

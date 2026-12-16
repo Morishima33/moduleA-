@@ -2,6 +2,7 @@
 // 窄屏时导航折叠为抽屉，复核栏堆叠在“重点核对”之后，不出现横向滚动。
 import { Alert, App as AntApp, Button, Drawer, Dropdown, Grid, Result, Skeleton } from 'antd';
 import { MenuOutlined, MoreOutlined } from '@ant-design/icons';
+import { locateStage } from '../lib/locateStage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, api, errorText } from '../api/client';
 import type { ModuleView, NavModule, StudyOpening, StudyView, Task, WorkspaceInputGroupView } from '../api/types';
@@ -16,7 +17,7 @@ import { useApp } from '../lib/appContext';
 import { hrefFor, navigate } from '../lib/route';
 import { LEGEND, stateStyle } from '../lib/theme';
 
-type StudyPageProps = { studyId: string; moduleId?: string; runId?: string };
+type StudyPageProps = { studyId: string; moduleId?: string; runId?: string; focus?: 'action' | 'inputs' | 'supplement' };
 type InputModules = WorkspaceInputGroupView['input_modules'];
 
 /** 展示同一次 A03 请求已核验的上游事实；需要操作时从原模块入口重新读取。 */
@@ -49,7 +50,7 @@ function InputEvidenceGroup({ studyId, modules }: { studyId: string; modules: In
             {disease.scope_counts.map(row => <li key={row.value}>{row.label_zh} {row.count} 组，共 {row.records} 条记录</li>)}
           </ul> : null}
           {kpis && <KpiGrid kpis={kpis} />}
-          <a href={hrefFor({ page: 'study', studyId, moduleId })}>打开 {moduleId} 原件与操作</a>
+          <a href={hrefFor({ page: 'study', studyId, moduleId, focus: 'inputs' })}>打开 {moduleId} 原件与操作</a>
         </div>
       </details>;
     })}
@@ -63,7 +64,7 @@ export default function StudyPage(props: StudyPageProps) {
 }
 
 /** 研究工作页 */
-function StudyWorkspace({ studyId, moduleId, runId, grouped }: StudyPageProps & { grouped: boolean }) {
+function StudyWorkspace({ studyId, moduleId, runId, grouped, focus }: StudyPageProps & { grouped: boolean }) {
   const app = useApp(); // 全局上下文
   const { message, modal } = AntApp.useApp(); // 轻提示与确认框（跟随主题）
   const screens = Grid.useBreakpoint(); // 当前屏幕宽度档位
@@ -171,6 +172,17 @@ function StudyWorkspace({ studyId, moduleId, runId, grouped }: StudyPageProps & 
   };
 
   // 研究读取失败
+  // 当前 A03 刷新时先移除整组内容及复核动作，等本次原件复核后再显示。
+  const viewMatches = inputReady && !!view && view.module.module_id === mid && (runId ? view.run?.run_id === runId : !view.historical);
+  // 跨页只定位一次。等待本次归档校验返回，后台刷新时不打断用户阅读。
+  useEffect(() => {
+    if (!viewMatches || runId || !focus) return;
+    const frame = requestAnimationFrame(() => {
+      const target = focus === 'supplement' ? 'supplemental-targets' : focus === 'inputs' ? 'stage-inputs' : document.getElementById('stage-action')?.dataset.target;
+      if (!target || !locateStage(target)) locateStage('module-status');
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focus, mid, runId, viewMatches]);
   if (studyError && !study && (!opening || studyError.status === 404)) {
     return (
       <div className="home">
@@ -232,13 +244,10 @@ function StudyWorkspace({ studyId, moduleId, runId, grouped }: StudyPageProps & 
     </div>
   );
 
-  // 当前 A03 刷新时先移除整组内容及复核动作，等本次原件复核后再显示。
-  const viewMatches = inputReady && !!view && view.module.module_id === mid && (runId ? view.run?.run_id === runId : !view.historical);
-  // 待签的 A01 使用同一个页内表单；避免宽屏仅聚焦已固定在右侧的栏。
-  const inlineFormula = !!(viewMatches && view?.module.module_id === 'A01' && !view.historical &&
-    view.review.can_review && !view.review.already_approved && view.review.allowed_decisions.includes('approved') &&
-    view.run && view.review.run_id === view.run.run_id && view.input_audit?.formula?.run_id === view.run.run_id);
-  const wide = !!screens.xl && !inlineFormula;
+  // 在正文展示当前批次的复核，不把焦点送到固定侧栏。
+  const inlineReview = !!(viewMatches && view && !view.historical && view.run &&
+    view.review.run_id === view.run.run_id && !['stale','failed','incomplete','unavailable','running'].includes(view.state.code));
+  const wide = !!screens.xl && !inlineReview;
   // 复核栏与下游影响
   const reviewPanel = view && viewMatches ? (
     <ReviewPanel key={view.module.module_id + (view.run?.run_id || '')} studyId={studyId} view={view} onSaved={onSaved} onStale={reload} />
@@ -298,7 +307,7 @@ function StudyWorkspace({ studyId, moduleId, runId, grouped }: StudyPageProps & 
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 16px', padding: '12px 16px', background: '#FFFFFF', border: `1px solid ${next.code === 'done' ? '#B9DCC8' : '#E9B872'}`, borderRadius: 12 }}>
               <span style={{ fontSize: 14, flex: '1 1 240px' }}><strong>下一步：</strong>{next.text_zh}</span>
               {next.module_id && next.module_id !== mid && (
-                <Button style={{ background: '#C76E00', color: '#FFFFFF', border: 0 }} onClick={() => navigate({ page: 'study', studyId, moduleId: next.module_id! })}>
+                <Button style={{ background: '#C76E00', color: '#FFFFFF', border: 0 }} onClick={() => navigate({ page: 'study', studyId, moduleId: next.module_id!, focus: 'action' })}>
                   前往 {next.module_id}
                 </Button>
               )}
@@ -324,7 +333,8 @@ function StudyWorkspace({ studyId, moduleId, runId, grouped }: StudyPageProps & 
                 key={view.module.module_id + (view.run?.run_id || '')}
                 studyId={studyId}
                 view={view}
-                inlineFormula={inlineFormula}
+                inlineReview={inlineReview}
+                showSupplement={focus === 'supplement'}
                 reviewSlot={wide ? undefined : reviewPanel}
                 downstreamSlot={wide ? undefined : downstream}
                 intersectionViews={intersectionViews}

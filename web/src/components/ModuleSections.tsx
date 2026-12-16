@@ -4,18 +4,10 @@ import type { FlowStep, FocusItem, Kpi, ModuleView } from '../api/types';
 import { hrefFor } from '../lib/route';
 import { StatusPill } from './common';
 
-/** “本轮你只需核对这些”：只列 must_handle，编号显示；为空时给出“没有需要处理的事项” */
+/** “本轮你只需核对这些”：只列 must_handle，编号显示；无待处理清单时不显示，避免与上游尚未通过的状态冲突 */
 export function FocusSection({ items, evidence }: { items: FocusItem[]; evidence?: ReactNode }) {
   const must = items.filter((f) => f.tier === 'must_handle'); // 必须处理项
-  if (!must.length) {
-    // 没有必须处理项
-    return (
-      <section className="card" style={{ borderColor: '#B9DCC8', display: 'flex', alignItems: 'center', gap: 12 }}>
-        <CheckBadge />
-        <span style={{ fontSize: 14 }}>本模块没有需要你处理的事项。</span>
-      </section>
-    );
-  }
+  if (!must.length) return null;
   return (
     <section className="card focus-box" aria-label="本轮需要你核对" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

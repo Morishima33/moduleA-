@@ -6,6 +6,7 @@ export interface Route {
   page: 'home' | 'study' | 'parameters-preview' | 'plan-pockets' | 'new-plan-study' | 'creation-sources' | 'system-pipeline'; // 首页、研究页或独立证据页面
   studyId?: string; // 研究编号
   moduleId?: string; // 模块编号
+  focus?: 'action' | 'inputs' | 'supplement';
   runId?: string; // 历史版本运行编号
   sourceSection?: 'formula' | 'disease'; // 建档后补充资料的默认分类
 }
@@ -26,7 +27,8 @@ export function parseHash(hash: string): Route {
   if (parts[0] === 'system-pipeline' && parts[1]) return {page:'system-pipeline',studyId:parts[1]};
   if (parts[0] === 'studies' && parts[1]) {
     // 研究页
-    return { page: 'study', studyId: parts[1], moduleId: parts[2], runId: params.get('run_id') || undefined };
+    return { page: 'study', studyId: parts[1], moduleId: parts[2],
+      focus: params.get('focus') === 'supplement' ? 'supplement' : params.get('focus') === 'inputs' ? 'inputs' : params.get('focus') === 'action' ? 'action' : undefined, runId: params.get('run_id') || undefined };
   }
   return { page: 'home' }; // 其他一律回首页
 }
@@ -42,6 +44,7 @@ export function hrefFor(r: Route): string {
   let h = `#/studies/${r.studyId}`; // 研究页
   if (r.moduleId) h += `/${r.moduleId}`; // 附带模块
   if (r.runId) h += `?run_id=${encodeURIComponent(r.runId)}`; // 附带历史版本
+  if (r.focus && !r.runId) h += '?focus=' + r.focus;
   return h;
 }
 

@@ -25,6 +25,9 @@ export type IndependentA05Request = {
   id_column: string;
   header_row: number;
 } | {
+  mode: 'supplement';
+  revision_id: string;
+} | {
   mode: 'paste';
   text: string;
 };
@@ -40,7 +43,7 @@ interface GroupSummary {
 
 export interface IndependentA05Result {
   task_id: string;
-  input: {filename?: string; sheet?: string; input_count: number; mapped_count: number; duplicate_count: number; issue_count: number};
+  input: {revision_id?: string; filename?: string; sheet?: string; input_count: number; mapped_count: number; duplicate_count: number; issue_count: number};
   groups: GroupSummary[];
   kegg: {original: number; retained: number; excluded: number; unresolved: number; unresolved_ids?: string[]};
   pending_translations: string[];
@@ -65,7 +68,7 @@ const columns = [
 ];
 
 /** 摘要保留原显著数量，KEGG 报告范围使用服务端记录。 */
-function Results({value}: {value: IndependentA05Result}) {
+export function Results({value}: {value: IndependentA05Result}) {
   const unresolved = value.kegg.unresolved_ids ?? [];
   const missing = value.pending_translation_terms;
   return <div className="stack">
@@ -94,9 +97,10 @@ function Results({value}: {value: IndependentA05Result}) {
 }
 
 /** 由用户选择工作表与基因列后才提交实际计算。 */
-export default function IndependentA05({studyId}: {studyId: string}) {
+export default function IndependentA05({studyId, importRequest}: {studyId: string; importRequest?: number}) {
   const app = useApp();
   const [opened, setOpened] = useState(false);
+  useEffect(() => { if (importRequest) setOpened(true); }, [importRequest]);
   const [info, setInfo] = useState<IndependentA05Info | null>(null);
   const [mode, setMode] = useState<'excel' | 'paste'>('excel');
   const [upload, setUpload] = useState<IndependentA05Preview | null>(null);
@@ -182,7 +186,7 @@ export default function IndependentA05({studyId}: {studyId: string}) {
   }
 
   const missingInput = mode === 'excel' ? !upload || !sheet || !geneColumn.trim() : !paste.trim();
-  return <Collapse onChange={keys => setOpened(keys.includes('independent'))} items={[{
+  return <Collapse activeKey={opened ? ['independent'] : []} onChange={keys => setOpened(keys.includes('independent'))} items={[{
     key:'independent', label:'上传基因运行传统 GO/KEGG 富集', children:<div className="stack">
       <p>可上传 Excel 或粘贴人类基因符号、HGNC 编号。KEGG 报告按官方分类去除人类疾病条目，完整原统计和 BH 校正值随结果保存。</p>
       <Segmented<'excel' | 'paste'> value={mode} onChange={setMode} options={[
