@@ -63,7 +63,14 @@ def build(app,study_id,module_id,run_id,include_rescue=False,input_group=False):
         module_id=next_step.get('module_id') or first[0].get('module_id')
     if input_group:
         entries = {key: _module_entry(views, study_id, key, None) for key in INPUT_MODULES}
-        return {'study': study, **entries[module_id], 'input_modules': entries}
+        from ..core.a03_input_review import current
+        workflow, _, failure = views._snapshot(study_id)
+        preview = None
+        if not failure and workflow is not None:
+            preview = read_call(current, workflow, views._manifest(study_id))
+        return {'study': study, **entries[module_id], 'input_modules': entries,
+                'input_preview': {k: preview[k] for k in ('token','issues','purpose','available_targets')}
+                if preview else None}
     entry = _module_entry(views, study_id, module_id, run_id)
     module = entry['module']
     if include_rescue and module_id == 'A06' and module:

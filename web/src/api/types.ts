@@ -1005,6 +1005,7 @@ export interface AutomaticPipelineStage {
   };
 }
 export interface AutomaticPipelineInfo {
+  retry_preparation?: string | null;
   supported: boolean;
   study_label_zh: string;
   state: 'idle' | 'running' | 'complete' | 'partial' | 'paused' | 'failed';
@@ -1056,6 +1057,7 @@ interface A01PendingInputRow {
   decision: string;
 }
 export type WorkspaceInputGroupView = WorkspaceView & {
+  input_preview?: A03InputPreview | null;
   input_modules: Record<'A01' | 'A02' | 'A03', Pick<WorkspaceView,'module' | 'module_error'>>;
 };
 

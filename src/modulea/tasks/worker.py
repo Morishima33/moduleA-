@@ -667,6 +667,7 @@ from .system_pipeline import run as run_system_pipeline
 HANDLERS['plan_system_pipeline']=run_system_pipeline
 from .automatic_pipeline import run as run_automatic_pipeline
 HANDLERS[AUTOMATIC_PIPELINE] = run_automatic_pipeline
+HANDLERS["joint_trial"] = run_automatic_pipeline
 from .a00_followup import run as run_a00_followup
 HANDLERS['plan_a00_followup']=run_a00_followup
 from .a03_followup import run as run_a03_followup

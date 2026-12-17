@@ -10,6 +10,7 @@ import { ArchiveAlert, KindTag, ProgressSegs, StatusPill } from '../components/c
 import ManageStudyModal from '../components/ManageStudyModal';
 import { DownstreamCard, KpiGrid } from '../components/ModuleSections';
 import ModulePage from '../components/ModulePage';
+import SupplementalTargets from '../components/SupplementalTargets';
 import ReviewPanel from '../components/ReviewPanel';
 import ProjectStorage from '../components/ProjectStorage';
 import TraceExportPanel from '../components/TraceExportPanel';
@@ -78,7 +79,7 @@ function StudyWorkspace({ studyId, moduleId, runId, grouped, focus }: StudyPageP
   const [navOpen, setNavOpen] = useState(false); // 窄屏导航抽屉
   const [manage, setManage] = useState<'trash' | 'restore' | null>(null); // 研究管理对话框
   const [reloadTick, setReloadTick] = useState(0); // 本页局部刷新信号
-  const [inputRead, setInputRead] = useState<{ key: string; modules?: InputModules }>();
+  const [inputRead, setInputRead] = useState<{ key: string; modules?: InputModules; preview?: WorkspaceInputGroupView['input_preview'] }>();
   const inputReadKey = `${studyId}/${app.refreshTick}/${reloadTick}`;
   const currentInputRead = inputRead?.key === inputReadKey ? inputRead : undefined;
   const inputReady = !grouped || !!currentInputRead?.modules;
@@ -107,13 +108,13 @@ function StudyWorkspace({ studyId, moduleId, runId, grouped, focus }: StudyPageP
   useEffect(() => {
     let current = true; // 新请求或离开页面后，不接纳旧响应。
     const response = grouped
-      ? api.workspaceInputGroup(studyId, 'A03').then(value => ({ value, modules: value.input_modules }))
-      : api.workspace(studyId, moduleId, runId).then(value => ({ value, modules: undefined }));
+      ? api.workspaceInputGroup(studyId, 'A03').then(value => ({ value, modules: value.input_modules, preview: value.input_preview }))
+      : api.workspace(studyId, moduleId, runId).then(value => ({ value, modules: undefined, preview: undefined }));
     response
-      .then(({ value, modules }) => {
+      .then(({ value, modules, preview }) => {
         if (!current) return;
         const { study: s, module: v, module_error: error } = value;
-        if (grouped) setInputRead({ key: inputReadKey, modules });
+        if (grouped) setInputRead({ key: inputReadKey, modules, preview });
         setStudy(s); // 更新研究数据
         setView(v);
         setStudyError(null);
@@ -302,6 +303,8 @@ function StudyWorkspace({ studyId, moduleId, runId, grouped, focus }: StudyPageP
           )}
           {/* 归档未就绪 */}
           {study && !study.archive_ok && <ArchiveAlert error={study.archive_error_zh} />}
+          {grouped && focus === 'supplement' && !s.trashed && !studyError && (!study || study.archive_ok) &&
+            <SupplementalTargets key={studyId} studyId={studyId} showSupplement openRequest={0} readOnly />}
           {/* 下一步提示 */}
           {next && (
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 16px', padding: '12px 16px', background: '#FFFFFF', border: `1px solid ${next.code === 'done' ? '#B9DCC8' : '#E9B872'}`, borderRadius: 12 }}>
@@ -337,7 +340,7 @@ function StudyWorkspace({ studyId, moduleId, runId, grouped, focus }: StudyPageP
                 showSupplement={focus === 'supplement'}
                 reviewSlot={wide ? undefined : reviewPanel}
                 downstreamSlot={wide ? undefined : downstream}
-                intersectionViews={intersectionViews}
+                intersectionViews={intersectionViews} inputPreview={currentInputRead?.preview}
               />
             </>
           )}

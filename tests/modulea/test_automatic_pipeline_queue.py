@@ -115,6 +115,18 @@ class AutomaticRecoveryTests(unittest.TestCase):
                        (task_id, study, KIND, state, created, json.dumps({'run_id': run}),
                         str(self.manager.log_dir / (task_id + '.log')), pid))
 
+    def test_joint_trial_interruption_uses_same_queue_and_honours_cancel(self):
+        self.seed('task_trial', 'interrupted')
+        with self.manager._connect() as db:
+            db.execute("UPDATE tasks SET kind='joint_trial' WHERE task_id='task_trial'")
+        with patch('modulea.tasks.manager._pid_alive', return_value=False):
+            self.manager.resume_interrupted_automation()
+            self.assertEqual(self.manager.get('task_trial')['state'], 'queued')
+            self.manager.cancel('task_trial')
+            self.manager.resume_interrupted_automation()
+        self.assertEqual(self.manager.get('task_trial')['state'], 'cancelled')
+        self.spawn.assert_called_once()
+
     def test_requeues_only_latest_interrupted_and_only_once(self):
         self.seed('task_recover', 'interrupted')
         with patch('modulea.tasks.manager._pid_alive', return_value=False):
@@ -122,6 +134,17 @@ class AutomaticRecoveryTests(unittest.TestCase):
             self.manager.resume_interrupted_automation()
         self.assertEqual(self.manager.get('task_recover')['state'], 'queued')
         self.assertEqual(self.manager.get('task_recover')['created_at'], '2026-01-01T00:00:00+00:00')
+        self.spawn.assert_called_once()
+
+    def test_repeated_interruption_stops_instead_of_respawning_forever(self):
+        self.seed('task_repeat', 'interrupted')
+        with patch('modulea.tasks.manager._pid_alive', return_value=False), patch('modulea.core.automatic_pipeline.fail') as fail:
+            self.manager.resume_interrupted_automation()
+            with self.manager._connect() as db:
+                db.execute("UPDATE tasks SET state='interrupted' WHERE task_id='task_repeat'")
+            self.manager.resume_interrupted_automation()
+            self.assertEqual(self.manager.get('task_repeat')['state'], 'failed')
+            fail.assert_called_once()
         self.spawn.assert_called_once()
 
     def test_cancelled_latest_and_live_process_are_not_resumed(self):

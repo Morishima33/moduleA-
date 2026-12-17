@@ -9,7 +9,7 @@ import A01PendingInputs from './A01PendingInputs';
 import DiseaseScopeReview from './DiseaseScopeReview';
 
 /** 读取当前两侧，用户一次明确通过后沿后台入口生成图表。 */
-export default function IntersectionInputReview({ studyId, planId, busy, inputViews, blockers }: { blockers?: string[]; studyId: string; planId: string; busy: boolean; inputViews?: ModuleView[] }) {
+export default function IntersectionInputReview({ studyId, planId, busy, inputViews, blockers, inputPreview }: { inputPreview?: A03InputPreview | null; blockers?: string[]; studyId: string; planId: string; busy: boolean; inputViews?: ModuleView[] }) {
   const app = useApp();
   const [fallbackViews, setViews] = useState<ModuleView[]>([]);
   const views = inputViews ?? fallbackViews;
@@ -19,7 +19,8 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const [preview, setPreview] = useState<A03InputPreview | null>(null);
+  const [remotePreview, setPreview] = useState<A03InputPreview | null>(null);
+  const preview = inputPreview === undefined ? remotePreview : inputPreview;
   const [scopeDirty, setScopeDirty] = useState(false);
   const [accepted, setAccepted] = useState<string[]>([]);
   useEffect(() => {
@@ -28,13 +29,13 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
       .then(items => { if (current) setViews(items); })
       .catch(error => { if (current) { setFailed(true); setFeedback(errorText(error)); } })
       .finally(() => { if (current) setLoaded(true); });
-    api.a03InputPreview(studyId).then(result => {
+    if (inputPreview === undefined) api.a03InputPreview(studyId).then(result => {
       if (current) setPreview(previous => previous?.token === result.preview?.token ? previous : result.preview);
     }).catch(error => {
       if (current) { setFailed(true); setFeedback(errorText(error)); }
     });
     return () => { current = false; };
-  }, [studyId, app.refreshTick, inputViews]);
+  }, [studyId, app.refreshTick, inputViews, inputPreview]);
   useEffect(() => setAccepted([]), [preview?.token]);
   const allApproved = views.length === 2 && views.every(item => item.review.already_approved);
   const ready = views.length === 2 && views.every(item => item.review.already_approved ||
@@ -46,7 +47,7 @@ export default function IntersectionInputReview({ studyId, planId, busy, inputVi
   const diseaseRun = diseaseView?.run?.run_id;
   const diseaseScope = diseaseView?.disease_scope;
   const pendingScope = diseaseScope?.items.some(row => row.scope === 'pending') ? diseaseScope : undefined;
-  const { advice, error: adviceError } = useDiseaseScopeAdvice(studyId, diseaseRun);
+  const { advice, error: adviceError } = useDiseaseScopeAdvice(studyId, pendingScope ? diseaseRun : undefined);
   const autoRunning = advice?.auto_state === 'running';
   const scopeLoading = !!pendingScope && !advice && !adviceError;
   const autoExcludedIds = new Set(advice?.suggestions.filter(row => row.auto_exclude).map(row => row.scope_id));

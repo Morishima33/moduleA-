@@ -2,6 +2,8 @@
 
 ## 自动分析工作台
 
+可恢复的网络故障仅重试出错阶段，最多两次。部分结果中的失败阶段可由开始按钮续跑。后台定期检查意外中断，取消、仍有进程和已被新任务替代的任务不接续。
+
 GET `/studies/{sid}/analysis-plan/automatic-pipeline` 返回病例标题、当前状态、阶段记录和已登记报告链接。读取只查询本研究归档和后台任务索引，不排队、不重试和不触发计算。POST 同路径只接受 `expected_input_hash`，按已保存方案登记并启动一次自动分析，返回 `task` 和 `message_zh`。
 
 GET 可带单值 `stage=A03`、`A04`、`A05` 或 `A06`。只在查看该阶段时读取当前同批少量归档记录。A03–A05 用 `result_preview` 返回表名、列名、总行数及预览行，A06 沿用 `preview` 返回矩阵预览。重复 POST 不会为同一明确授权另建任务。
@@ -1054,9 +1056,12 @@ GET `/studies/{sid}/analysis-plan/a02-scope-advice` 只读取当前运行绑定�
 
 - A02 外部模型显式读取 `MODULEA_A02_AI_API_URL`、`MODULEA_A02_AI_MODEL`、`MODULEA_A02_AI_API_KEY`，只接受服务器设置的 HTTPS 协议入口；浏览器不接收凭据。
 - 独立 A05 从 `[paths].traditional_source_root` 或 `MODULEA_TRADITIONAL_SOURCE_ROOT` 取得已归档的传统注释来源。未设置时仅检查项目数据根已有的固定来源。
-- 当前 A01–A03 同页读取可用 `/workspace?module_id=A03&input_group=1`，返回 `input_modules` 及原研究和所选模块。三个投影在同一请求中共用原校验范围，收到响应前仍核对各来源。不能与历史运行参数一起使用。
+- 当前 A01–A03 同页读取可用 `/workspace?module_id=A03&input_group=1`，返回 `input_modules`、同批 `input_preview` 及原研究和所选模块。预览无记录时为 null，加载不会提交决定。三个投影在同一请求中共用原校验范围，收到响应前仍核对各来源。不能与历史运行参数一起使用。
 
 统一执行页面 GET 与原资格计算共用本次请求的原件验证证据。发出响应前仍重核已读原件及研究索引；执行 POST、科学任务以及原归档验证器不变。
 
 ## A01 复核区（2026-12-15）
 当前 A01 的 input_audit.formula 增加可空 excluded_identity_count 和 unresolved_identity_count，分别读取同次归档的明确暂不采用身份组数和未决身份组数。缺项不补零。入血证据只在 a01_run_id 相同时单列，沿用已有复核权限和保存接口。
+
+### 补充交集的独立试跑
+在已完成的独立 A05 路由 `/{task_id}/joint-trial` 下，GET 读取本批记录，POST 只接受上游绑定的 key。任务在单独目录按原排序选取 2×2，遇边界并列不截断。复用同一补充交集的富集结果及已验证的评分，正式研究的参数、当前运行和人工复核均保持原样。附件通过 GET `/files/{key}` 读取，限报告、评分表、热图和 STRING 未匹配项。名称未命中而仅有 HERB 结构式时，独立结构试跑单列 CID 及身份限制。禁止将这类记录写回正式成分名单。

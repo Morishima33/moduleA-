@@ -145,6 +145,9 @@ class App:
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/independent-a05/preview", self.preview_independent_a05),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/independent-a05", self.post_independent_a05),
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/independent-a05/{ID}", self.result_independent_a05),
+            ("GET", rf"/api/v1/studies/{ID}/analysis-plan/independent-a05/{ID}/joint-trial", self.get_joint_trial),
+            ("POST", rf"/api/v1/studies/{ID}/analysis-plan/independent-a05/{ID}/joint-trial", self.start_joint_trial),
+            ("GET", rf"/api/v1/studies/{ID}/analysis-plan/independent-a05/{ID}/joint-trial/files/{ID}", self.download_joint_trial),
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/independent-a05/{ID}/files/{ID}", self.file_independent_a05),
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/a05-display", self.get_plan_a05_display),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/a05-display/prepare", self.post_plan_a05_display_prepare),
@@ -418,6 +421,18 @@ class App:
     def result_independent_a05(self, req, sid, task_id):
         from .independent_a05 import result
         return result(self, req, sid, task_id)
+
+    def get_joint_trial(self, req, sid, task_id):
+        from .independent_a05 import joint
+        return joint(self, req, sid, task_id)
+
+    def start_joint_trial(self, req, sid, task_id):
+        from .independent_a05 import joint
+        return joint(self, req, sid, task_id, start=True)
+
+    def download_joint_trial(self, req, sid, task_id, key):
+        from .independent_a05 import joint
+        return joint(self, req, sid, task_id, file=key)
 
     def file_independent_a05(self, req, sid, task_id, key):
         from .independent_a05 import download

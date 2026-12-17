@@ -68,6 +68,7 @@ KINDS["a01_plan_acquire"] = "按本方案OB/DL获取A01三库原件（不发布�
 KINDS["a01_plan_publish"] = "按本方案整理三库及HGNC，结果待独立复核"
 KINDS["a01_formal_exclusions"] = "核验三库原件并保存 A01 本批明确排除决定"
 KINDS["a05_plan_enrichment"] = "按本方案执行GO/KEGG富集，结果待独立复核"
+KINDS["joint_trial"] = "联合来源分析 · 2×2 独立试跑"
 KINDS["a05_independent"] = "独立上传基因并执行传统 GO/KEGG 富集"
 KINDS['plan_stage'] = '按已确认方案执行A02/A03/A04阶段，结果待复核'
 KINDS['a03_plan_selection'] = '按本方案生成成分名单，等待独立复核'
@@ -311,8 +312,8 @@ class TaskManager:
             self.reconcile_unlocked()
             with self._connect() as db:
                 rows = db.execute("""
-                    SELECT task_id, pid, log_path FROM tasks AS old
-                    WHERE kind=? AND state='interrupted'
+                    SELECT task_id, pid, log_path, requeued_at FROM tasks AS old
+                    WHERE kind IN (?, 'joint_trial') AND state='interrupted'
                     AND NOT EXISTS (
                         SELECT 1 FROM tasks AS other WHERE other.study_id=old.study_id
                         AND (other.state IN ('queued','running')
@@ -337,6 +338,15 @@ class TaskManager:
                     continue
                 with self._connect() as db:
                     db.execute('BEGIN IMMEDIATE')
+                    if row['requeued_at']:
+                        # 第二次丢失进程时保留失败记录，避免服务在无用户操作时无限重启。
+                        marked = db.execute("""
+                            UPDATE tasks SET state='failed',error_zh=?
+                            WHERE task_id=? AND state='interrupted' AND requeued_at=?
+                        """, ('恢复后再次中断，请查看日志后重新开始。',row['task_id'],row['requeued_at'])).rowcount
+                        if marked:
+                            started.append(row['task_id'])
+                        continue
                     changed = db.execute("""
                         UPDATE tasks AS old SET state='queued',pid=NULL,resource_owner_pid=NULL,process_identity=NULL,
                                started_at=NULL,finished_at=NULL,error_zh=NULL,
@@ -380,8 +390,8 @@ class TaskManager:
                             continue
                     except (TypeError, ValueError):
                         pass
-                message = ("任务进程已退出；服务启动时将核对是否能从已保存进度恢复。"
-                           if row['kind'] == AUTOMATIC_PIPELINE else "任务进程已不存在；不会自动重跑，请确认后手动重试。")
+                message = ("任务进程已退出，后台将检查能否继续。"
+                           if row['kind'] in (AUTOMATIC_PIPELINE, 'joint_trial') else "任务进程已不存在；不会自动重跑，请确认后手动重试。")
                 db.execute("UPDATE tasks SET state='interrupted', finished_at=?, error_zh=? WHERE task_id=? AND state=? AND pid IS ?",
                            (_now(), message, row["task_id"], row['state'], row['pid']))
 
@@ -427,7 +437,7 @@ class TaskManager:
         task = self._raw(task_id)
         if not task:
             raise KeyError(task_id)
-        automatic = task['kind'] == AUTOMATIC_PIPELINE
+        automatic = task['kind'] in (AUTOMATIC_PIPELINE, 'joint_trial')
         if task["state"] not in ACTIVE and not (automatic and task['state'] == 'interrupted'):
             return self.get(task_id)
         if _pid_alive(task["pid"]):
@@ -440,6 +450,8 @@ class TaskManager:
                     WHERE task_id=? AND state IN ('queued','running','interrupted') AND pid IS ?
                     """, (_now(), '用户取消；已核验的阶段结果保留。', task_id, task['pid'])).rowcount
             if not changed:
+                return self.get(task_id)
+            if task['kind']=='joint_trial':
                 return self.get(task_id)
             from ..core.automatic_pipeline import cancel
             from ..core.kernel import Kernel

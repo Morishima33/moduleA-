@@ -99,7 +99,9 @@ export function AutomaticStartButton({ control }: { control: ReturnType<typeof u
   }
   return <Button type="primary" loading={control.starting} disabled={!control.canStart}
     onClick={() => { void control.start(); }}>
-    {control.info?.state === 'partial' && control.canStart ? '补算缺项' : '开始分析'}
+    {control.info?.state === 'partial' && control.canStart
+      ? control.info.retry_preparation ? '补算缺项' : '继续分析'
+      : '开始分析'}
   </Button>;
 }
 

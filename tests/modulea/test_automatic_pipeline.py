@@ -292,6 +292,25 @@ class AutomationTests(unittest.TestCase):
         self.assertEqual(len(preview['rows']), 5)
         self.assertEqual(preview['rows'][0], ['G0', '0', 40])
 
+    def test_wrapped_connection_recovers_without_restarting_healthy_branch(self):
+        events, attempts = [], []
+        def step(stage):
+            attempts.append(stage)
+            if stage == 'A04' and attempts.count('A04') < 3:
+                try:
+                    raise URLError('temporary')
+                except URLError:
+                    raise ValueError('STRING 请求失败')
+            return automatic._row(stage, 'complete', 'ok')
+        with patch.object(automatic, 'sleep') as delay:
+            got = automatic.run_graph({'A04': (), 'A05': (), 'next': ('A04',)}, step, events.append)
+        self.assertEqual(got['next']['state'], 'complete')
+        self.assertEqual(attempts.count('A05'), 1)
+        self.assertEqual(delay.call_count, 2)
+        self.assertFalse(automatic._temporary(HTTPError('url', 404, 'missing', {}, None)))
+        self.assertFalse(automatic._temporary(URLError(ssl.SSLError('TLS'))))
+        self.assertFalse(automatic._temporary(ValueError('身份无法核实')))
+
     def test_empty_intersection_marks_dependent_steps_inapplicable(self):
         seen = {}
         automatic.run_graph({'A03': (), 'A04': ('A03',), 'A06': ('A04',)},

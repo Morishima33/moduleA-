@@ -28,12 +28,19 @@ def _row(stage, state, reason, **details):
 
 def _temporary(error):
     """只对临时连接故障和服务端限流重试，其他失败保留原说明。"""
-    while error is not None:
+    import ssl
+    seen = set()
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
+        if isinstance(error, ssl.SSLError) or isinstance(getattr(error, 'reason', None), ssl.SSLError):
+            return False
         code = getattr(error, 'code', None)
         if isinstance(error, (TimeoutError, ConnectionError, URLError)) and (
                 code is None or code in (408, 429, 500, 502, 503, 504)):
             return True
-        error = error.__cause__
+        if code is not None:
+            return False
+        error = error.__cause__ or (None if error.__suppress_context__ else error.__context__)
     return False
 
 
@@ -49,13 +56,15 @@ def run_graph(graph, execute, record):
 
     def run(stage):
         with wait_for_parallel_publication():
-            for attempt in range(2):
+            for attempt in range(3):
                 try:
                     return execute(stage)
                 except Exception as error:
-                    if attempt or not _temporary(error):
+                    if attempt >= 2 or not _temporary(error):
                         return _row(stage, 'failed', str(error) or type(error).__name__)
-                    sleep(1)
+                    delay = (2, 8)[attempt]
+                    record(_row(stage, 'running', f'连接暂时中断，{delay} 秒后重试（{attempt + 1}/2）'))
+                    sleep(delay)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         while pending or running:
@@ -210,8 +219,10 @@ def info(workflow, sid, *, stage=None):
                and token == intent.get('input_at_start', intent.get('expected_input_hash')) else None)
     already_searched=intent.get('a06_backup',{}).get('version')==BACKUP_VERSION
     retry_prep = None if stale else _retry_preparation(workflow, manifest, value,allow_backups=not already_searched)
+    failed_stages = [name for name, row in value.get('stages', {}).items()
+                     if row.get('state') == 'failed'] if not stale and state == 'partial' else []
     startable = bool(supported and not manifest.get('trashed') and manifest.get('analysis_plan_records')
-                     and (not refs or stale or retry_prep or state in ('paused', 'failed')))
+                     and (not refs or stale or failed_stages or retry_prep or state in ('paused', 'failed')))
     downloads = []
     if not stale and value.get('report'):
         report_run=value['report'].get('run_id',value['run_id'])
@@ -252,6 +263,8 @@ def info(workflow, sid, *, stage=None):
                or ('按当前登记和保存方案自动计算。' if supported else '此研究仍使用原入口。'))
     if supplement:
         message='A06 探索补算及图件已归档。'
+    if failed_stages and not retry_prep:
+        message = '、'.join(failed_stages) + ' 未完成。点击“继续分析”重试，沿用已核实结果。'
     if manifest.get('trashed'):
         message = '研究已归档。恢复后可以启动计算。'
     elif supported and not manifest.get('analysis_plan_records'):

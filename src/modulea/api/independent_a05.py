@@ -94,3 +94,38 @@ def download(app, req, sid, task_id, key):
         return 'download', model.read_checked(folder, refs[key]), name, mime
     except ContractError as error:
         raise ApiError(503, 'ARCHIVE_UNAVAILABLE', str(error)) from error
+
+
+def joint(app, req, sid, task_id, *, start=False, file=None):
+    """独立试跑只绑定本研究成功的补充交集任务。"""
+    import json
+    from ..core import joint_trial as trial
+    completed(app, sid, task_id)
+    try:
+        root, *_ = trial.inputs(app.settings, sid, task_id)
+        result = trial.published(root)
+        payload = dict(run_id=task_id, key=root.name)
+        if start:
+            if req.json() != {'key':root.name} or result:
+                raise ApiError(409,'GATE_BLOCKED','试跑结果或上游已更新，请刷新')
+            task, created = app.tasks.submit(sid, trial.KIND, '联合来源独立试跑', payload)
+            if not created:
+                raise ApiError(409,'GATE_BLOCKED','本研究有任务正在运行，请在后台任务中查看')
+            return dict(task=task), 202
+        if file is not None:
+            if file not in trial.FILES or not result:
+                raise not_found('试跑附件')
+            name, mime = trial.FILES[file]
+            return 'download', model.read_checked(root, result['files'][file]), name, mime
+        if result:
+            base = f'/api/v1/studies/{sid}/analysis-plan/independent-a05/{task_id}/joint-trial/files/'
+            result = dict(result, files={name:base+name for name in trial.FILES})
+        recent = None
+        if not result:
+            for task in app.tasks.list(sid):
+                if task['kind']==trial.KIND and json.loads(app.tasks._raw(task['task_id'])['payload'])==payload:
+                    recent = task
+                    break
+        return dict(key=root.name, task=recent, result=result)
+    except ContractError as error:
+        raise from_contract(str(error)) from error

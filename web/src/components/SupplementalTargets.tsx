@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api, errorText } from '../api/client';
 import { useApp } from '../lib/appContext';
 import { hrefFor } from '../lib/route';
+import JointTrial from './JointTrial';
 import { Results, type IndependentA05Result } from './IndependentA05';
 
 interface Counts {formula: number; disease: number; intersection: number}
@@ -35,9 +36,11 @@ function SupplementAnalysis({studyId, result}: {studyId: string; result: Supplem
   useEffect(() => {
     if (!task || report) return;
     let current = true;
-    api.independentA05(studyId).then(async info => {
+    // 重新打开时，补充交集接口已核实该任务完成且属于本版本。
+    const status = task === result.a05_task ? Promise.resolve({state:'succeeded'}) :
+      api.independentA05(studyId).then(info => info.tasks.find(item => item.task_id === task));
+    status.then(async job => {
       if (!current) return;
-      const job = info.tasks.find(item => item.task_id === task);
       if (!job) throw Error('未找到这次任务，请收起后重新打开预览');
       if (job.state === 'succeeded') {
         const value = await api.independentA05Result(studyId, task);
@@ -50,7 +53,7 @@ function SupplementAnalysis({studyId, result}: {studyId: string; result: Supplem
       }
     }).catch(reason => { if (current) setError(errorText(reason)); });
     return () => { current = false; };
-  }, [studyId, task, app.refreshTick, report, result.revision_id]);
+  }, [studyId, task, app.refreshTick, report, result.revision_id, result.a05_task]);
   async function start() {
     setBusy(true); setError('');
     try {
@@ -64,6 +67,7 @@ function SupplementAnalysis({studyId, result}: {studyId: string; result: Supplem
   if (!result.extended.intersection) return <p>交集为空，无法富集。{edit}</p>;
   return <>
     {error && <Alert showIcon type="error" message={error} />}
+    {task && (report || task === result.a05_task) && <JointTrial key={task} sid={studyId} tid={task}/>}
     {report ? <><strong>补充交集 · 独立 A05 结果</strong><Results value={report}/></> : task ?
       <Button onClick={() => app.openTasks(task)}>查看本批独立 A05 任务</Button> :
       <Space wrap><Button type="primary" loading={busy} onClick={() => void start()}>用补充后的交集运行独立 A05</Button>

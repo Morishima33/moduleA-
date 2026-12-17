@@ -123,6 +123,8 @@ export const api = {
     request<import('../components/IndependentA05').IndependentA05Preview>('POST', `/studies/${sid}/analysis-plan/independent-a05/preview`, body),
   runIndependentA05: (sid: string, body: import('../components/IndependentA05').IndependentA05Request) =>
     request<{ task: import('./types').Task; message_zh: string }>('POST', `/studies/${sid}/analysis-plan/independent-a05`, body),
+  jointTrial: (sid:string, tid:string) => request<import('../components/JointTrial').TrialView>('GET', `/studies/${sid}/analysis-plan/independent-a05/${tid}/joint-trial`),
+  startJointTrial: (sid:string, tid:string, key:string) => request<{task:Task}>('POST', `/studies/${sid}/analysis-plan/independent-a05/${tid}/joint-trial`, {key}),
   independentA05Result: (sid: string, taskId: string) =>
     request<import('../components/IndependentA05').IndependentA05Result>('GET', `/studies/${sid}/analysis-plan/independent-a05/${taskId}`),
 

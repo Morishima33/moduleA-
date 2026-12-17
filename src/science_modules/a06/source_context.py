@@ -16,14 +16,19 @@ def bound_sources(workflow, manifest, packet):
     """沿固定A03父运行读取原三库来源，所有身份表必须已登记且指纹完整。"""
     home = workflow.location(manifest['study_id'])
     a03 = workflow.run(manifest, packet['runs']['A03'])
-    a01_id = a03['parent_runs']['A01']
+    return from_formula(workflow, manifest, a03['parent_runs']['A01'], packet['compounds'])
+
+
+def from_formula(workflow, manifest, a01_id, compounds):
+    """从已绑定的 A01 读取原始成分身份，独立分析不伪造正式 A03。"""
+    home = workflow.location(manifest['study_id'])
     a01 = workflow.run(manifest, a01_id)
     result = workflow.result(manifest, a01_id)
     rows = result['tables'].get('component_sources', [])
     staging = a01['inputs'].get('staging_file')
     datasets = read_json(verified_file(home, staging)).get('datasets', []) if staging else []
     identities = {}
-    wanted = {row['compound_id'] for row in packet['compounds']}
+    wanted = {row['compound_id'] for row in compounds}
     # HERB全量身份表保留了原CID/TCMSP编号，不能只使用下游显示名称。
     herb_tables = [ref for slot in datasets if slot['database'] == 'HERB' for ref in slot['files']
                    if Path(ref['path']).name == 'HERB_ingredient_info_v2.txt']

@@ -81,8 +81,8 @@ const stIsStale = (view:ModuleView) => view.state.code === 'stale';
 const BOXED = new Set(['idle', 'ready', 'running', 'incomplete', 'failed', 'waiting', 'empty', 'stale', 'unavailable']);
 
 /** 模块页 */
-export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, intersectionViews, inlineReview, showSupplement }: {
-  studyId: string; view: ModuleView; reviewSlot?: ReactNode; inlineReview?: boolean; showSupplement?: boolean; downstreamSlot?: ReactNode; intersectionViews?: ModuleView[];
+export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, intersectionViews, inputPreview, inlineReview, showSupplement }: {
+  studyId: string; view: ModuleView; reviewSlot?: ReactNode; inlineReview?: boolean; showSupplement?: boolean; downstreamSlot?: ReactNode; intersectionViews?: ModuleView[]; inputPreview?: import('../api/types').A03InputPreview | null;
 }) {
   const [importRequest, setImportRequest] = useState(0);
   const [keggPending, setKeggPending] = useState(false); // 本地未保存勾选只控制旧图可见性。
@@ -177,7 +177,7 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
 
       {m.module_id === 'A03' && !readyStage && !view.historical && view.plan_stages?.plan_mode === 'personalized' &&
         (!view.run || stIsStale(view)) && <IntersectionInputReview key={view.plan_stages.expected_input_hash}
-          studyId={studyId} planId={view.plan_stages.expected_plan_id} blockers={view.plan_stages.stages.find(s => s.stage === 'A03')?.blockers} inputViews={intersectionViews} busy={view.tasks.some(task => task.state === 'queued' || task.state === 'running')} />}
+          studyId={studyId} planId={view.plan_stages.expected_plan_id} blockers={view.plan_stages.stages.find(s => s.stage === 'A03')?.blockers} inputViews={intersectionViews} inputPreview={inputPreview} busy={view.tasks.some(task => task.state === 'queued' || task.state === 'running')} />}
       {!view.historical && st.code === 'idle' && !(m.module_id === 'A03' && view.plan_stages?.plan_mode === 'personalized' && !view.run) && m.depends_on.length > 0 && <details id="stage-prerequisites" className="card">
         <summary>前置步骤</summary>
         <p>{st.reason_zh || '请检查以下阶段的结果和复核状态。'}</p>
@@ -189,7 +189,7 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
         <BloodComponentEvidence key={view.run.run_id} evidence={view.blood_component_evidence ?? undefined}
           studyId={view.historical ? undefined : studyId} runId={view.run.run_id} />}
       {m.module_id === 'A01' && !!view.run && !view.historical && <A01PendingInputs key={view.run.run_id} studyId={studyId} />}
-      {!view.historical && (m.module_id === 'A01' || m.module_id === 'A03') &&
+      {!view.historical && (m.module_id === 'A01' || (m.module_id === 'A03' && !showSupplement)) &&
         <SupplementalTargets key={studyId + m.module_id} studyId={studyId} showSupplement={showSupplement} openRequest={importRequest} readOnly={m.module_id === 'A03'} />}
       {!view.historical && m.module_id === 'A05' && <div id="independent-a05"><IndependentA05 studyId={studyId} importRequest={importRequest} /></div>}
       {view.operation_guide && st.code !== 'idle' && !systemA01 && !historicalDisease && <ModuleOperationGuide studyId={studyId} moduleId={m.module_id} info={view.operation_guide} pending={m.module_id === 'A05' && keggPending}

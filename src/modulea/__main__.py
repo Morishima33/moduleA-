@@ -82,13 +82,14 @@ def main(argv: list[str] | None = None) -> int:
         shutdown_recovery = Event()
 
         def recover_authorized_analysis():
-            """服务重启接续原授权。等待原排队宽限后再扫一次，不由页面访问触发。"""
-            try:
-                app.tasks.resume_interrupted_automation()
-                if not shutdown_recovery.wait(31):
+            """服务运行期间检查意外中断，页面刷新不触发重试。"""
+            import sqlite3
+            while not shutdown_recovery.is_set():
+                try:
                     app.tasks.resume_interrupted_automation()
-            except (OSError, ValueError) as error:
-                print(f'自动分析恢复检查失败：{error}', file=sys.stderr, flush=True)
+                except (OSError, ValueError, sqlite3.Error) as error:
+                    print(f'自动分析恢复检查失败：{error}', file=sys.stderr, flush=True)
+                shutdown_recovery.wait(31)
 
         Thread(target=recover_authorized_analysis, daemon=True, name='modulea-automatic-recovery').start()
         try:

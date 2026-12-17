@@ -32,6 +32,7 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--tools-root', type=Path)
     parser.add_argument('--study', required=True)
+    parser.add_argument('--joint-runtime', type=Path)
     args = parser.parse_args()
     add_science_packages()
     tools = args.tools_root
@@ -46,6 +47,15 @@ def main():
     from modulea.core.automatic_pipeline import execute
     from modulea.core.kernel import full_workflow
     request = json.loads(args.request_file.read_text('utf-8'))
+    if args.joint_runtime:
+        from modulea.config import load_settings
+        from modulea.core.joint_trial import execute_trial
+        require(tools is not None and set(request)=={'run_id','key'}, '联合试跑工具或输入不完整')
+        settings = load_settings(runtime_dir=args.joint_runtime, data_root=args.data_root, science_tools_root=tools)
+        result = execute_trial(settings, args.study, request['run_id'], request['key'],
+                               lambda message: print('PROGRESS '+message, flush=True))
+        args.result_file.write_text(json.dumps(result,ensure_ascii=False), encoding='utf-8')
+        return
     require(isinstance(request, dict) and set(request) == {'run_id'}, '自动分析后台输入错误。')
     safe_id(request['run_id'], 'autorun')
     result = execute(full_workflow(args.data_root), args.study, request['run_id'], tools=tools,
