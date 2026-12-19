@@ -51,14 +51,14 @@ export default function TrialPreparation({info,label,guide}:{info:TrialPreparati
  const historyColumns=['受体','PDB','质控状态','RMSD_A','结构限制'].map(key=>({title:key==='RMSD_A'?'历史RMSD（Å）':key,dataIndex:key,render:(value:unknown)=>value==null?'—':String(value)}));
  return <div className="stack">
   <section className="card"><div style={{display:'flex',justifyContent:'space-between',gap:12,flexWrap:'wrap'}}><h1 style={{margin:0,fontSize:24}}>本批对接准备</h1><StatusPill code={info.active?'scope_confirmed':'stale'} label={label}/></div>
-   <p className="small muted">沿用本批已确认的结构、位点和处理记录；扩展用途与严格质控分别记录。</p>
+   <p className="small muted">以下是旧规则下的结构、位点和处理记录。新一轮对接需重新复核位点。</p>
    {!info.active&&<Alert type="warning" showIcon message="准备关联已失效" description={info.reason_zh}/>}
   </section>
   {guide}
   <section className="card" id="trial-preparation-summary"><h2>本批准备摘要</h2>
    <p>{info.active?`${info.compounds.length}个成分 · ${info.receptors.length}个受体，均来自下方A06的同批准备资料。`:'当前资料不再满足原关联；完整历史记录保留，不能沿用为本批已核查。'}</p>
    <p>原核查人：<strong>{info.reviewer}</strong> · {fmtTime(info.reviewed_at)}；说明：{info.note}</p>
-   <p className="small">关联的A06确认记录：{info.a06_reviewer} · {fmtTime(info.a06_reviewed_at)}。{info.active?'本页沿用已有核查，无需重复提交。':'此为原确认记录，当前关联已失效。'}</p>
+   <p className="small">关联的A06确认记录：{info.a06_reviewer} · {fmtTime(info.a06_reviewed_at)}。{info.active?'原试算核查记录已留存。':'此为原确认记录，当前关联已失效。'}</p>
    <p className="tiny muted" style={{overflowWrap:'anywhere'}}>关联A06：{info.a06_run_id}<br/>同批试算：{info.trial_id}<br/>准备关联：{info.link_id} · {fmtTime(info.created_at)}</p>
    <p><PreparationSource info={info}/>{' '}<Button type="primary" href={info.result_url}>{info.active?'前往已确认A06结果':'查看关联A06版本'}</Button></p>
   </section>

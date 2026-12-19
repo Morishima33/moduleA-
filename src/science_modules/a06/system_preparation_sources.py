@@ -32,7 +32,13 @@ def implementation_names(binding):
         names+=('science_modules/a06/receptor_cli_paths.py','tool_process_paths.py')
     if binding.get('pocket_policy'):
         from .pocket_selection import POLICY
-        require(binding['pocket_policy']==POLICY and binding.get('receptor_path_adapter'), '口袋协议无效')
+        value=binding['pocket_policy']
+        if isinstance(value,dict):
+            from .site_policy import VERSION as site_version
+            require(value['version']==site_version and binding.get('receptor_path_adapter'),'实验口袋协议无效')
+            names+=BACKUP_CODE_NAMES+tuple('science_modules/a06/'+n+'.py' for n in ('site_screen','site_policy','site_evidence','site_transfer','coverage_sources'))
+        else:
+            require(value==POLICY and binding.get('receptor_path_adapter'), '口袋协议无效')
         names+=('science_modules/a06/pocket_selection.py','science_modules/a06/system_quality.py')
     return names
 
@@ -45,7 +51,7 @@ def receptor_attempt(binding, files=None):
     frozen=legacy.attempt
     adapted=FunctionType(frozen.__code__,dict(frozen.__globals__,_prepare_receptor_cli=prepare),
                         frozen.__name__,frozen.__defaults__,frozen.__closure__)
-    if not binding.get('pocket_policy'):
+    if not binding.get('pocket_policy') or isinstance(binding.get('pocket_policy'),dict):
         return adapted
     from functools import partial
     from .pocket_selection import POLICY
@@ -244,6 +250,11 @@ def compute(w,m,batch,record,batch_ref,tools,progress,*,retry_requests=False,ret
     require(fixed,'请先生成本批系统固定准备范围');packet,plan=original.read_input(w,m,input_ref,batch_ref)
     require(packet['pair_count']>0,'本批固定准备范围为空，不启动结构工具')
     tools=Path(tools);binary=legacy._version(tools);config=configuration(plan)
+    frozen=None
+    if isinstance(pocket_policy,dict):
+        from .site_screen import verified
+        require(not retry_from and not backup,'冻结后不得切换口袋')
+        frozen=verified(home,pocket_policy['lock'],packet['input_key'],config,packet['receptors'],binary)
     wanted,tool_only,kept=_baseline(w,m,batch_ref,input_ref,retry_from,config,binary,backup) if retry_from else (set(),set(),{})
     session_ref,value=session(w,m,batch,batch_ref,input_ref,packet,config,binary,
         retry_requests=retry_requests,retry_from=retry_from,backup=backup,receptor_path_adapter=receptor_path_adapter,pocket_policy=pocket_policy)
@@ -254,7 +265,15 @@ def compute(w,m,batch,record,batch_ref,tools,progress,*,retry_requests=False,ret
     for kind,rows,prepared in (('compound',packet['compounds'],compounds),('receptor',packet['receptors'],receptors)):
         for index,row in enumerate(rows):
             identifier=row.get('compound_id',row.get('target_id'))
-            if (kind,identifier) in tool_only:
+            if frozen and kind=='receptor':
+                conn=dict(frozen[0][index],id=value['session_id'])
+                fixed=frozen[1][index]
+                source_ref,source=(cp.latest(w,w.load(sid),session_ref,'source',kind,index) or
+                    cp.append(w,sid,session_ref,'source',kind,index,conn,conn['files']))
+                prepared_ref,result=(cp.latest(w,w.load(sid),session_ref,'preparation',kind,index) or
+                    cp.append(w,sid,session_ref,'preparation',kind,index,fixed,[pocket_policy['lock']],[source_ref]))
+                require(source['payload']==conn and result['payload']==fixed,'口袋准备检查点不一致')
+            elif (kind,identifier) in tool_only:
                 (source_ref,source),_=_reuse_object(w,sid,session_ref,value,kind,index,kept[(kind,index)],source_only=True)
                 progress('已复用原结构文件，仅重做工具失败的准备：'+identifier)
                 prepared_ref,result=prepare_object(w,sid,session_ref,value,kind,index,source_ref,source['payload'],tools,progress)
@@ -350,7 +369,15 @@ def validator(root,previous):
             from .official_structure_backups import validate as validate_backups
             for row in fact['connection']['receptors']:
                 validate_backups(home,row)
-        original.validate_evidence(home,packet,fact,expected_config,selection_sources=selection_sources)
+        fixed=None
+        binding=session['binding'].get('pocket_policy')
+        if isinstance(binding,dict):
+            from .site_screen import verified
+            conns,fixed=verified(home,binding['lock'],packet['input_key'],expected_config,packet['receptors'],
+                                 verified_file(home,fact['vina_binary']))
+            require([v['receptors'][0] for v in conns]==sources['receptors'] and fact['receptors']==fixed,
+                    '受体或口袋与审核记录不一致')
+        original.validate_evidence(home,packet,fact,expected_config,selection_sources=selection_sources,frozen=fixed)
         expected,rows=reports(packet,fact['compounds'],fact['receptors']);rows['preparation_packet']=[inputs['preparation_fact']]
         require(tables['preparation_packet']==[inputs['preparation_fact']] and fingerprint((summary,tables))==fingerprint((expected,rows)),
             '逐对象准备摘要或NA范围与实际证据不同')

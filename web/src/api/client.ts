@@ -124,7 +124,12 @@ export const api = {
   runIndependentA05: (sid: string, body: import('../components/IndependentA05').IndependentA05Request) =>
     request<{ task: import('./types').Task; message_zh: string }>('POST', `/studies/${sid}/analysis-plan/independent-a05`, body),
   jointTrial: (sid:string, tid:string) => request<import('../components/JointTrial').TrialView>('GET', `/studies/${sid}/analysis-plan/independent-a05/${tid}/joint-trial`),
-  startJointTrial: (sid:string, tid:string, key:string) => request<{task:Task}>('POST', `/studies/${sid}/analysis-plan/independent-a05/${tid}/joint-trial`, {key}),
+  /** 仅读取口袋审核表。试跑与正式研究不得互用输入、选择或审核版本。 */
+  pocketReview: (sid: string, trialId?: string) =>
+    request<import('./types').PocketReviewInfo>('GET', `/studies/${sid}/analysis-plan/pocket-review${qs({trial_id:trialId})}`),
+  /** 核查与冻结分别提交，只有后者能启动评分。 */
+  submitPocketReview: (sid: string, body: import('./types').PocketRequest) =>
+    request<{task: Task}>('POST', `/studies/${sid}/analysis-plan/pocket-review`, body),
   independentA05Result: (sid: string, taskId: string) =>
     request<import('../components/IndependentA05').IndependentA05Result>('GET', `/studies/${sid}/analysis-plan/independent-a05/${taskId}`),
 

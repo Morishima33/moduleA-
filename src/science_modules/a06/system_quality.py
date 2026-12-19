@@ -64,7 +64,13 @@ def qualify(fact):
                     trace['candidate']['spec']['pocket']=='reference' and
                     'selection' in accepted[0]['evidence'].get('predicted_pocket',{}))):
                 accepted=(trace,result)
-        if accepted:
+        if row.get('site_selection'):
+            site=row['site_selection']
+            require(row['freeze'] and site['grade'] in ('A','B') and not row['attempts'],'口袋未冻结')
+            result=dict(state='ready',quality=row['quality'],reason_zh=row['reason_zh'])
+            choices.append(dict(candidate=site['candidate'],assessment=result))
+            row['system_qualified_attempt']=dict(choices[0],evidence=row['accepted'])
+        elif accepted:
             trace,result=accepted;row.update(state='ready',quality=result['quality'],reason_zh=result['reason_zh'])
             row['system_qualified_attempt']={'candidate':deepcopy(trace['candidate']),'evidence':deepcopy(trace['evidence']),
                 'assessment':deepcopy(result)}

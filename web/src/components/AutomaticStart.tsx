@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, errorText } from '../api/client';
 import type { AutomaticPipelineInfo } from '../api/types';
 import { useApp } from '../lib/appContext';
+import { hrefFor } from '../lib/route';
 
 /** 读取服务端的启动资格，并用当前输入指纹提交一次。 */
 export function useAutomaticStart(studyId: string) {
@@ -61,7 +62,7 @@ export function useAutomaticStart(studyId: string) {
   }, [studyId, refreshTick, reloadCount, bumpRefresh]);
 
   const activeTask = !info?.can_start && info?.task_id ? info.task_id : undefined;
-  const canStart = Boolean(info?.can_start && info.expected_input_hash && !readError);
+  const canStart = Boolean(info?.can_start && info.expected_input_hash && !readError && !info.retry_preparation);
 
   /** 重复点击由本页拦截，服务端再校验任务占用和输入版本。 */
   async function start() {
@@ -88,7 +89,7 @@ export function useAutomaticStart(studyId: string) {
     }
   }
 
-  return { info, readError, startError, legacy, starting, activeTask, canStart, start, openTasks,
+  return { studyId, info, readError, startError, legacy, starting, activeTask, canStart, start, openTasks,
     reload: () => setReloadCount(value => value + 1) };
 }
 
@@ -97,10 +98,15 @@ export function AutomaticStartButton({ control }: { control: ReturnType<typeof u
   if (control.activeTask) {
     return <Button type="primary" onClick={() => control.openTasks(control.activeTask)}>查看后台任务</Button>;
   }
+  if (control.info?.retry_preparation) {
+    return <Button type="primary" href={hrefFor({page:'study',studyId:control.studyId,moduleId:'A06',focus:'action'})}>
+      补算前核查结合口袋
+    </Button>;
+  }
   return <Button type="primary" loading={control.starting} disabled={!control.canStart}
     onClick={() => { void control.start(); }}>
     {control.info?.state === 'partial' && control.canStart
-      ? control.info.retry_preparation ? '补算缺项' : '继续分析'
+      ? '继续分析'
       : '开始分析'}
   </Button>;
 }

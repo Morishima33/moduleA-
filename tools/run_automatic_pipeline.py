@@ -49,6 +49,13 @@ def main():
     request = json.loads(args.request_file.read_text('utf-8'))
     if args.joint_runtime:
         from modulea.config import load_settings
+        if 'site_job' in request:
+            from modulea.core.site_review import execute as run_review
+            require(tools is not None,'对接环境未就绪')
+            settings = load_settings(runtime_dir=args.joint_runtime, data_root=args.data_root, science_tools_root=tools)
+            result=run_review(settings,args.study,request,lambda message: print('PROGRESS '+message,flush=True))
+            args.result_file.write_text(json.dumps(result,ensure_ascii=False),encoding='utf-8')
+            return
         from modulea.core.joint_trial import execute_trial
         require(tools is not None and set(request)=={'run_id','key'}, '联合试跑工具或输入不完整')
         settings = load_settings(runtime_dir=args.joint_runtime, data_root=args.data_root, science_tools_root=tools)

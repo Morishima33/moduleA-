@@ -5,6 +5,7 @@ import type { PlanPreparationUiInfo } from '../api/types';
 import { api, errorText } from '../api/client';
 import { useApp } from '../lib/appContext';
 import { navigate } from '../lib/route';
+import { locateStage } from '../lib/locateStage';
 
 /** 明确确认仅连接本批来源并准备，失败保留NA，后续核查/复核/评分分别执行。 */
 export default function PlanPreparation({studyId,info}:{studyId:string;info:PlanPreparationUiInfo}) {
@@ -18,7 +19,7 @@ export default function PlanPreparation({studyId,info}:{studyId:string;info:Plan
  }catch(e){setNotice(errorText(e));setConfirmed(false);app.bumpRefresh();}finally{setBusy(false);}}
  /** 同页定位已有证据区，跨页仅导航，不发起任何任务。 */
  function open(step:PlanPreparationUiInfo['steps'][number]){
-  if(step.target==='pockets'){navigate({page:'plan-pockets',studyId});return;}
+  if(step.target==='pockets'){locateStage('a06-pocket-review');return;}
   if(step.module==='A06'){navigate({page:'study',studyId,moduleId:'A06'});return;}
   document.getElementById(step.target)?.scrollIntoView({block:'start',behavior:'smooth'});
  }

@@ -7,8 +7,8 @@ function action(view: ModuleView, dirty: boolean): [string, string] {
   const id = view.module.module_id;
   const review = view.review;
   const code = view.state.code;
-  if (view.trial_preparation) return ['trial-preparation-summary', '查看准备摘要'];
-  if (view.tasks.some(t => ['queued', 'running'].includes(t.state))) return ['module-tasks', '查看任务进度'];
+  if (!view.trial_preparation && view.tasks.some(t => ['queued', 'running'].includes(t.state))) return ['module-tasks', '查看任务进度'];
+  if (id === 'A06_PREP' || id === 'A06') return ['a06-pocket-review', '核查结合口袋'];
   if (id === 'A02' && dirty) return ['disease-scope-review', '保存范围前核对'];
   if (id === 'A02' && view.disease_workflow && !review.already_approved) {
     const step = view.disease_workflow.current_step;
@@ -29,10 +29,7 @@ function action(view: ModuleView, dirty: boolean): [string, string] {
   if (code === 'idle' && view.module.depends_on.length) return ['stage-prerequisites', '查看前置步骤'];
   if (id === 'A03_SELECT' && view.plan_compounds) return ['plan-compounds', '核对成分名单'];
   if (id === 'A05' && view.plan_a05) return ['plan-a05-tasks', '前往富集分析'];
-  if (id === 'A06_PREP' && view.plan_preparation_ui) return ['plan-preparation', '查看对接准备'];
   if (id === 'A07' && view.plan_reports) return ['plan-reports', '查看报告生成条件'];
-  if (id === 'A06' && view.automatic_docking) return ['module-automatic-docking', '查看对接和缺项'];
-  if (id === 'A06' && view.plan_scoring) return ['a06-plan-scoring', '查看评分条件'];
   if (id === 'A01' && view.plan_a01 && !view.special.system_component_publication) return ['plan-a01-tasks','查看方剂计算条件'];
   if (code !== 'idle' && view.operation_guide && !view.special.system_component_publication && !view.special.historical_disease_source) {
     return ['module-operation-guide', '查看下一步'];

@@ -141,6 +141,8 @@ class App:
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/supplemental-targets", self.get_supplemental_targets),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/supplemental-targets", self.post_supplemental_targets),
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/supplemental-targets/{ID}/(venn|csv)", self.file_supplemental_targets),
+            ("GET", rf"/api/v1/studies/{ID}/analysis-plan/pocket-review", self.get_pocket_review),
+            ("POST", rf"/api/v1/studies/{ID}/analysis-plan/pocket-review", self.post_pocket_review),
             ("GET", rf"/api/v1/studies/{ID}/analysis-plan/independent-a05", self.get_independent_a05),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/independent-a05/preview", self.preview_independent_a05),
             ("POST", rf"/api/v1/studies/{ID}/analysis-plan/independent-a05", self.post_independent_a05),
@@ -421,6 +423,14 @@ class App:
     def result_independent_a05(self, req, sid, task_id):
         from .independent_a05 import result
         return result(self, req, sid, task_id)
+
+    def get_pocket_review(self, req, sid):
+        from .site_review import route
+        return route(self,req,sid)
+
+    def post_pocket_review(self, req, sid):
+        from .site_review import route
+        return route(self,req,sid,True)
 
     def get_joint_trial(self, req, sid, task_id):
         from .independent_a05 import joint

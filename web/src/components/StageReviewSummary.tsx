@@ -17,7 +17,7 @@ export default function StageReviewSummary({ view }: { view: ModuleView }) {
     : id === 'A03_SELECT' && view.plan_compounds ? 'plan-compounds'
     : id === 'A03_SELECT' && view.compound_selection ? 'module-compound-selection'
     : id === 'A05' && special.plan_enrichment && !view.display_revision?.current?.matches_input && !view.display_revision?.module_current?.record ? 'plan-a05-results'
-    : view.automatic_docking ? 'module-automatic-docking'
+    : (view.automatic_docking?.connection || view.automatic_docking?.latest) ? 'module-automatic-docking'
     : id === 'A06' && view.docking_review && !view.docking_trial ? 'module-docking-matrix'
     : id === 'A06_PREP' && view.plan_preparation_ui ? 'plan-preparation'
     : 'module-results';

@@ -12,8 +12,14 @@ def run(settings, task, manager):
     """本任务每次启动保留独立诊断，科学进程从同一研究授权读取输入。"""
     payload = json.loads(task['payload'])
     joint = task['kind'] == 'joint_trial'
-    require(set(payload) == ({'run_id','key'} if joint else {'run_id'}), '自动分析任务只接受本研究登记编号。')
-    safe_id(payload['run_id'], 'task' if joint else 'autorun')
+    fields={'run_id','key'} if joint else {'run_id'}
+    if 'site_job' in payload:
+        fields.update(('site_job','site_action'))
+        if payload.get('site_action')=='freeze':
+            fields.add('site_resume')
+    require(set(payload) == fields, '自动分析任务只接受本研究登记编号。')
+    system_job='site_job' in payload and payload['run_id'].startswith('systembatch_')
+    safe_id(payload['run_id'], 'task' if joint else 'systembatch' if system_job else 'autorun')
     folder = settings.runtime_dir / 'automatic_pipeline_requests' / task['task_id']
     folder.mkdir(parents=True, exist_ok=True)
     attempt = Path(mkdtemp(prefix='attempt_', dir=folder))
@@ -25,7 +31,7 @@ def run(settings, task, manager):
         '--request-file', str(request), '--result-file', str(output),
         '--data-root', str(settings.data_root), '--study', task['study_id'],
     ]
-    if joint:
+    if joint or 'site_job' in payload:
         command.extend(('--joint-runtime', str(settings.runtime_dir)))
     if settings.science_tools_root is not None:
         command.extend(('--tools-root', str(settings.science_tools_root)))
@@ -42,7 +48,7 @@ def run(settings, task, manager):
     message = {
         'complete': '自动分析完成，报告可下载。',
         'partial': '可用结果及缺项说明已归档，报告可下载。',
-        'paused': '自动分析已暂停，请查看阶段记录。',
+        'paused': result.get('message_zh') or '请查看阶段记录。',
     }.get(result.get('state'))
     require(result.get('run_id') == payload['run_id'], '自动分析结果与登记任务不一致。')
     require(message, result.get('message_zh') or '自动分析未形成已登记的终态，请查看阶段记录。')

@@ -92,7 +92,7 @@ def prepared_output(workflow,m,batch,record,batch_ref,ref,packet,config,fact_ref
     return inputs,config,summary,tables,[],sources,{'outcome':'success'}
 
 
-def validate_evidence(home,packet,fact,expected_config,*,selection_sources=None):
+def validate_evidence(home,packet,fact,expected_config,*,selection_sources=None,frozen=None):
     """保留原第二版完整科学复算；仅工具路径改为真实本批尝试目录。"""
     from .plan_preparation_v2 import assess_plan_attempt
     import subprocess
@@ -136,6 +136,9 @@ def validate_evidence(home,packet,fact,expected_config,*,selection_sources=None)
     originals = {r["target_id"]: r for r in connection["receptors"]}
     for row in fact["receptors"]:
         require(row["target_id"] in originals, "受体不属于固定输入")
+        if frozen is not None:
+            require(row in frozen and row['freeze'],'冻结受体未核查')
+            continue
         assessments = []
         for trace in row["attempts"]:
             spec, evidence = trace["candidate"]["spec"], trace["evidence"]

@@ -96,7 +96,7 @@ def _identity(workflow, folder, spec, target_id):  # 从官方实体核对每一
 def _prepare_receptor(workflow, folder, spec, target_id):  # 根据人工选择生成单项实际结构与质控。
     from docking_receptor import inspect_structure  # 原始结构清点。
     from docking_reference_ligand import prepare_reference_ligand  # 官方拓扑与共晶重原子坐标。
-    from docking_p2rank import run_twice  # 固定P2Rank首位口袋重复验证。
+    from docking_p2rank import run_twice, structure_method_from_cif
     target = spec['target']  # 已确认HGNC符号。
     result = dict(spec, status='failed', rmsd=None, box=None, error='')  # 失败不会消失。
     if spec['scope'] == 'unavailable':  # 用户核定无法计算的对象。
@@ -128,7 +128,10 @@ def _prepare_receptor(workflow, folder, spec, target_id):  # 根据人工选择�
         result.update(reference_sdf=file_record(workflow.location(spec['study_id']), ref_sdf, 'reference_sdf'), reference_pdbqt=file_record(workflow.location(spec['study_id']), ref_pdbqt, 'reference_pdbqt'))  # 可复算引用。
     else:  # 无参考配体使用已批准预测规则。
         predicted_input = _write_text(folder / 'receptors' / (target + '_p2rank_input.pdb'), protein, 'ascii')  # 预测与准备使用相同链及构象。
-        pocket = run_twice(workflow.root / 'environments' / 'p2rank_2.5', predicted_input, folder / (target + '_p2rank'), target, workflow.root)  # 两次原始结果均留存。
+        import gemmi
+        method = structure_method_from_cif(gemmi.cif.read_string(cif).sole_block())
+        pocket = run_twice(workflow.root / 'environments' / 'p2rank_2.5', predicted_input,
+                           folder / (target + '_p2rank'), target, workflow.root, structure_method=method)
         box = pocket['box']  # 不手工抄坐标。
         result['pocket_record'] = file_record(workflow.location(spec['study_id']), folder / (target + '_p2rank') / 'pocket.json', 'predicted_pocket')  # 来源纳入指纹。
     receptor = _prepare_receptor_cli(workflow.root, protein, box, target + '_' + spec['pdb_id'], folder)  # 不调缺失修复参数。

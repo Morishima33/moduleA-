@@ -1,5 +1,11 @@
 # api/ — 本机 JSON 接口契约（前端与后端的唯一约定）
 
+## A06 结合口袋审核
+
+GET `/studies/{sid}/analysis-plan/pocket-review` 返回本次策略和审核状态。独立试跑附单值 trial_id。state 为 waiting、ready、running、review、frozen、completed、historical 或 failed。返回 historical、reason_zh、context_hash、strategies、review_hash、can_freeze、choices、required_choices、counts、rows。counts 按唯一蛋白统计 total、a、b、insufficient、quality、included、excluded 和预计组合 pairs。rows 逐位点给出蛋白、结构链、实验来源、文献、残基映射和重叠、预测概率、结构质控、策略、入排及原因。证据只针对位点。历史结果按原规则保留，须重新核验才可用于新对接。
+
+POST 同路径。核查请求传 action=prepare、context_hash、strategies，策略值为 experimental、priority、standard，可多选，不接受空集。冻结请求传 action=freeze、context_hash、review_hash、choices。choices 仅在 required_choices 所列蛋白中选择合格行编号。独立试跑两个请求均额外传 trial_id。返回 task。读取不启动任何计算，无策略或未冻结时不得启动正式评分。
+
 ## 自动分析工作台
 
 可恢复的网络故障仅重试出错阶段，最多两次。部分结果中的失败阶段可由开始按钮续跑。后台定期检查意外中断，取消、仍有进程和已被新任务替代的任务不接续。
@@ -1064,4 +1070,4 @@ GET `/studies/{sid}/analysis-plan/a02-scope-advice` 只读取当前运行绑定�
 当前 A01 的 input_audit.formula 增加可空 excluded_identity_count 和 unresolved_identity_count，分别读取同次归档的明确暂不采用身份组数和未决身份组数。缺项不补零。入血证据只在 a01_run_id 相同时单列，沿用已有复核权限和保存接口。
 
 ### 补充交集的独立试跑
-在已完成的独立 A05 路由 `/{task_id}/joint-trial` 下，GET 读取本批记录，POST 只接受上游绑定的 key。任务在单独目录按原排序选取 2×2，遇边界并列不截断。复用同一补充交集的富集结果及已验证的评分，正式研究的参数、当前运行和人工复核均保持原样。附件通过 GET `/files/{key}` 读取，限报告、评分表、热图和 STRING 未匹配项。名称未命中而仅有 HERB 结构式时，独立结构试跑单列 CID 及身份限制。禁止将这类记录写回正式成分名单。
+在已完成的独立 A05 路由 `/{task_id}/joint-trial` 下，GET 读取本批记录，原 POST 停用。新计算使用 pocket-review 的 prepare 和 freeze 两次请求，绑定 trial_id、当前交集及审核指纹。任务在单独目录按原排序选取 2×2，遇边界并列不截断。复用同一补充交集的富集结果及本次冻结下已验证的评分，正式研究的参数、当前运行和人工复核均保持原样。附件通过 GET `/files/{key}` 读取，限报告、评分表、热图和 STRING 未匹配项。名称未命中而仅有 HERB 结构式时，独立结构试跑单列 CID 及身份限制。禁止将这类记录写回正式成分名单。

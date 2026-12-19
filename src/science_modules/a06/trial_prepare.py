@@ -6,7 +6,8 @@ import os
 import subprocess
 import sys
 
-from docking_p2rank import _pdb_atoms, _residue_keys, box_from_prediction
+from docking_p2rank import (_pdb_atoms, _residue_keys, box_from_prediction, predict_files,
+                            structure_method_from_cif, verify_model_evidence, SCHEMA_VERSION as POCKET_VERSION)
 from docking_top10_execute import _box_from_lines, _ligand_lines, _protein_pdb
 from storage import file_record, verified_file, write_json
 
@@ -53,52 +54,15 @@ def regions_from_predictions(text, rows):
     return regions, rejected
 
 
-def predict(tools, protein, folder):
-    """固定P2Rank参数重复运行，读取全部预测；无输出转入分区盲搜。"""
-    tool = tools / "environments/p2rank_2.5"
-    outputs = []
-    for repeat in (1, 2):
-        out = folder / ("p2rank_" + str(repeat))
-        command = [
-            str(tool / "prank.bat"),
-            "predict",
-            "-f",
-            str(protein),
-            "-threads",
-            "1",
-            "-visualizations",
-            "0",
-            "-o",
-            str(out),
-        ]
-        completed = subprocess.run(
-            command,
-            cwd=tool,
-            capture_output=True,
-            check=False,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=900,
-        )
-        write_json(
-            folder / ("prediction_execution_" + str(repeat) + ".json"),
-            {
-                "command": command,
-                "returncode": completed.returncode,
-                "stdout": completed.stdout,
-                "stderr": completed.stderr,
-            },
-        )
-        if completed.returncode:
-            raise ValueError("P2Rank工具执行失败，不能解释为无口袋")
-        paths = list(out.rglob("*_predictions.csv"))
-        if len(paths) != 1:
-            raise ValueError("预测表不存在或不唯一")
-        outputs.append(prediction_rows(paths[0]))
+def predict(tools, protein, folder, root, structure_method):
+    """按来源选模型，两次完整预测一致后才允许评估所有口袋或进入分区。"""
+    evidence = predict_files(tools / "environments/p2rank_2.5", protein, folder, root,
+                             structure_method, regions=True)
+    outputs = [prediction_rows(verified_file(root, ref)) for ref in evidence["files"]
+               if ref["role"] == "p2rank_prediction"]
     if outputs[0] != outputs[1]:
         raise ValueError("两次全部预测口袋不一致")
-    return outputs[0]
+    return outputs[0], evidence
 
 
 def prepare_meeko(tools, protein, folder, symbol):
@@ -160,9 +124,16 @@ def reuse(root, row):
         [],
     )
     if spec["pocket"] == "p2rank":
+        # 旧准备只读原 CSV，不把本机安装或新策略的模型信息回填到历史记录。
+        predicted = selected["predicted_pocket"]
+        if predicted.get("schema_version") == POCKET_VERSION or "model_evidence" in predicted:
+            import gemmi
+            source = verified_file(root, selected["source_file"])
+            block = gemmi.cif.read_file(str(source)).sole_block()
+            verify_model_evidence(root, predicted, structure_method_from_cif(block, spec["source_type"]))
         records = [
             r
-            for r in selected["predicted_pocket"]["files"]
+            for r in predicted["files"]
             if r["role"] == "p2rank_prediction"
         ]
         rows = [prediction_rows(verified_file(root, rec)) for rec in records]
@@ -275,7 +246,8 @@ def candidate(root, row, attempt, folder, tools, repair_packages, code):
         regions = [{**_box_from_lines(ligand), "region_id": "fixed_site"}]
         mode, rejected = "fixed_site", []
     else:
-        rows = predict(tools, repaired, folder)
+        method = structure_method_from_cif(block, spec["source_type"])
+        rows, prediction_evidence = predict(tools, repaired, folder, root, method)
         regions, rejected = regions_from_predictions(repaired.read_text("ascii"), rows)
         mode = "predicted_sites"
         if not regions:
@@ -293,6 +265,7 @@ def candidate(root, row, attempt, folder, tools, repair_packages, code):
         "regions": regions,
         "mode": mode,
         "reused": False,
+        **({"prediction_evidence": prediction_evidence} if spec["pocket"] != "reference" else {}),
         "repair": repair,
         "source": attempt["source_file"],
         "rejected_predictions": rejected,

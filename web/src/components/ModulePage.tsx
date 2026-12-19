@@ -65,11 +65,10 @@ import SystemReceptorSelection from './SystemReceptorSelection';
 import FoundationEvidence from './FoundationEvidence';
 import SourceDiagnostics from './SourceDiagnostics';
 import RescuePresentationResults from './RescuePresentationResults';
-import ReceptorRescueAction from './ReceptorRescueAction';
+import PocketReview from './PocketReview';
 import PlanCompounds from './PlanCompounds';
 import PlanSelection from './PlanSelection';
 import PlanPreparation from './PlanPreparation';
-import NativeCompute from './NativeCompute';
 import NativeScores from './NativeScores';
 import ReferenceEvidencePanel from './ReferenceEvidencePanel';
 import ReferencePreparationBinding from './ReferencePreparationBinding';
@@ -97,11 +96,13 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
   // 自动处理结束后仍允许回看、修正原范围。后台进行中不并发编辑。
   const showManualScope = !showScopeAdvice || (!autoScopeActive && (!!scopeAdvice.advice || !!scopeAdvice.error));
   if (view.trial_preparation && !view.historical) {
-    return <div className="stack"><StageAction view={view}/><StageInputs studyId={studyId} view={view} onImport={() => {}}/><TrialPreparation info={view.trial_preparation} label={view.state.label_zh}
-      guide={view.operation_guide && <ModuleOperationGuide studyId={studyId} moduleId={view.module.module_id} info={view.operation_guide}/>}/>
+    return <div className="stack"><StageAction view={view}/><StageInputs studyId={studyId} view={view} onImport={() => {}}/>
+      <PocketReview key={studyId} studyId={studyId}/>
+      <TrialPreparation info={view.trial_preparation} label={view.state.label_zh}/>
       {reviewSlot && <div id="module-review-panel">{reviewSlot}</div>}{downstreamSlot}</div>;
   }
   const m = view.module; // 模块信息
+  const docking = m.module_id === 'A06_PREP' || m.module_id === 'A06';
   const preparationEvidenceAvailable = view.reference_workflow_supported !== false && (!view.plan_preparation_ui || !!(view.plan_preparation_ui.current?.completed && view.plan_preparation_ui.current.active && view.plan_preparation_ui.current.matches_input));
   const oldIntersection = !view.historical && m.module_id === 'A03' && view.state.code === 'stale'; // 上游更新后，旧零交集只供追溯。
   const oldSelection = !view.historical && ((m.module_id === 'A03_SELECT' && !(view.plan_compounds?.current||view.compound_selection?.previous_active)) || (['A06', 'A06_PREP'].includes(m.module_id) && !!view.docking_review && !view.docking_review.matrix?.ready && stIsStale(view)));
@@ -169,6 +170,9 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
       </section>
 
       {!view.historical && <StageInputs studyId={studyId} view={view} onImport={() => setImportRequest(n => n + 1)} />}
+      {docking && (view.historical
+        ? <Alert type="info" showIcon message="历史位点只供追溯。旧规则下的记录需按当前结合口袋策略重新复核。"/>
+        : <PocketReview key={studyId} studyId={studyId}/>)}
       {inlineReview && reviewSlot && <section id="module-review-panel" className="formula-review" aria-label={m.module_id + ' 本批结果和复核决定'}>
         {m.module_id === 'A01' && view.input_audit?.formula?.run_id === view.run?.run_id && !view.review.already_approved
           ? <FormulaReviewSummary view={view} /> : <StageReviewSummary view={view} />}
@@ -192,19 +196,16 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
       {!view.historical && (m.module_id === 'A01' || (m.module_id === 'A03' && !showSupplement)) &&
         <SupplementalTargets key={studyId + m.module_id} studyId={studyId} showSupplement={showSupplement} openRequest={importRequest} readOnly={m.module_id === 'A03'} />}
       {!view.historical && m.module_id === 'A05' && <div id="independent-a05"><IndependentA05 studyId={studyId} importRequest={importRequest} /></div>}
-      {view.operation_guide && st.code !== 'idle' && !systemA01 && !historicalDisease && <ModuleOperationGuide studyId={studyId} moduleId={m.module_id} info={view.operation_guide} pending={m.module_id === 'A05' && keggPending}
+      {view.operation_guide && !docking && st.code !== 'idle' && !systemA01 && !historicalDisease && <ModuleOperationGuide studyId={studyId} moduleId={m.module_id} info={view.operation_guide} pending={m.module_id === 'A05' && keggPending}
         onLocate={target => {if (target === 'module-enrichment-confirmation') setEnrichmentNavigation(n => n + 1);}}/>}
       {view.creation_plan&&<CreationPlan studyId={studyId} info={view.creation_plan}/>}
-      {!view.historical&&m.module_id==='A06_PREP'&&view.receptor_rescue_available&&app.session?.capabilities.system_pipeline&&
-        <ReceptorRescueAction key={view.run?.run_id||studyId} studyId={studyId}/>}
       {view.plan_system_validations&&<PlanSystemValidations key={JSON.stringify(view.plan_system_validations.items.map(row=>[row.request,row.current?.validation_id,row.enabled]))} studyId={studyId} info={view.plan_system_validations}/>}
       {view.plan_reports&&<PlanReports key={[view.plan_reports.expected_input_hash,view.plan_reports.expected_report_run_id].join(':')} studyId={studyId} info={view.plan_reports}/>}
       {view.system_exports&&<SystemExports key={view.system_exports.expected_input_hash} studyId={studyId} info={view.system_exports}/>}
-      {view.plan_stages&&readyStage&&<PlanStages key={view.plan_stages.expected_input_hash}
+      {!docking&&view.plan_stages&&readyStage&&<PlanStages key={view.plan_stages.expected_input_hash}
         studyId={studyId} info={view.plan_stages} stage={readyStage.stage}/>}
       {view.plan_compounds&&<PlanCompounds key={view.plan_compounds.expected_input_hash} studyId={studyId} info={view.plan_compounds}/>}
       {view.plan_preparation_ui&&<PlanPreparation key={view.plan_preparation_ui.input_hash} studyId={studyId} info={view.plan_preparation_ui}/>}
-      {!view.historical&&(m.module_id==='A06_PREP'||m.module_id==='A06')&&<NativeCompute key={`${studyId}:${view.run?.run_id||''}`} studyId={studyId}/>}
       {view.plan_selection_ui&&<PlanSelection key={view.plan_selection_ui.input_hash} studyId={studyId} info={view.plan_selection_ui}/>}
       {view.plan_a05&&<PlanA05 key={[view.plan_a05.expected_a00,view.plan_a05.expected_a03,view.plan_a05.expected_a05,view.plan_a05.expected_plan_id].join(':')} studyId={studyId} info={view.plan_a05}/>}
       {revisedA05 ? (view.plan_a05_display || sp.plan_enrichment) && <Collapse items={[{
@@ -237,15 +238,15 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
           <Button type="primary" href={view.trial_handoff.review_url}>前往 A06 结果复核</Button>}
       </div>}
       {view.automatic_docking && <AutomaticDocking key={view.automatic_docking.expected_binding} studyId={studyId} info={view.automatic_docking} moduleId={m.module_id} readOnly={view.historical}/>}
-      {!view.automatic_docking && view.docking_trial && <DockingTrial studyId={studyId} info={view.docking_trial}/>}
+      {!view.automatic_docking && view.docking_trial && <DockingTrial info={view.docking_trial}/>}
       {view.docking_artifacts && <div id="module-docking-artifacts"><DockingArtifacts studyId={studyId} info={view.docking_artifacts}/></div>}
-      {!view.automatic_docking && (view.docking_coverage || view.docking_preparation) && <div id="module-preparation" className="stack">
-      {view.docking_coverage && (view.docking_trial ? <Collapse items={[{key:'strict-history',label:'原严格准备与历史核查（保留）',children:<DockingCoverage studyId={studyId} info={view.docking_coverage}/>}]}/> : <DockingCoverage studyId={studyId} info={view.docking_coverage}/>)}
-      {view.docking_preparation && !view.docking_coverage && <DockingPreparation studyId={studyId} info={view.docking_preparation}/>}
+      {(view.docking_coverage || view.docking_preparation) && <div id="module-preparation">
+        <Collapse items={[{key:'legacy', label:'旧版结构准备与位点核查（只读）', children:view.docking_coverage
+          ? <DockingCoverage studyId={studyId} info={{...view.docking_coverage, enabled:false, disabled_reason_zh:'旧规则记录仅供追溯。'}}/>
+          : view.docking_preparation && <DockingPreparation studyId={studyId} info={{...view.docking_preparation, enabled:false, disabled_reason_zh:'旧规则记录仅供追溯。'}}/>}]}/>
       </div>}
       {view.docking_review && !view.automatic_docking && !view.docking_trial && m.module_id !== 'A03_SELECT' && <div id="module-docking-matrix"><DockingMatrix info={view.docking_review}/></div>}
       {view.docking_candidates && !view.automatic_docking && m.module_id !== 'A04' && <DockingCandidates studyId={studyId} moduleId={m.module_id} info={view.docking_candidates} />}
-      {view.automatic_docking && <Collapse items={[{key:'legacy', label:'原分步流程与历史资料（可追溯）', children:<div className="stack">{view.docking_coverage ? <DockingCoverage studyId={studyId} info={view.docking_coverage}/> : view.docking_preparation && <DockingPreparation studyId={studyId} info={view.docking_preparation}/>}</div>}]}/>}
       {view.enrichment_display && <div id="module-enrichment-confirmation"><EnrichmentConfirmation studyId={studyId} info={view.enrichment_display} onPendingChange={setKeggPending} navigationRequest={enrichmentNavigation}/></div>}
       {/* 待核验事项紧接标题；证据直接展开，不藏在结果末尾。 */}
       {!view.historical && !oldIntersection && (view.focus.some(item => item.tier === 'must_handle') || sp.ppi_identity) && <div id="module-focus"><FocusSection items={view.focus} />

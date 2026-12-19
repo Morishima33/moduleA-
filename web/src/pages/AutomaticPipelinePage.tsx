@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api, apiUrl, errorText } from '../api/client';
 import type { AutomaticPipelineStage, AutomaticPreviewStage } from '../api/types';
 import { AutomaticStartButton, useAutomaticStart } from '../components/AutomaticStart';
+import PocketReview from '../components/PocketReview';
 import { hrefFor } from '../lib/route';
 import { stateStyle } from '../lib/theme';
 
@@ -192,6 +193,7 @@ export default function AutomaticPipelinePage({ studyId }: { studyId: string }) 
         <Button href={hrefFor({ page: 'creation-sources', studyId, sourceSection: 'disease' })}>查看研究资料</Button>
       </div>}
     </section>
+    {info && <PocketReview key={studyId} studyId={studyId}/>}
     {!!info?.downloads?.length && <section className="card stack">
       <h2 style={{ margin: 0, fontSize: 18 }}>{info.state === 'partial' ? '下载部分结果报告' : '下载报告'}</h2>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>

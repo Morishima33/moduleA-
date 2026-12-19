@@ -147,7 +147,7 @@ def usable(workflow,m,rid):
     return workflow.result(m,rid)
 
 
-def execute(workflow,sid,body,*,tools=None,progress=None):
+def execute(workflow,sid,body,*,tools=None,progress=None,site_lock=None):
     """内部逐阶段真实接续；来源须已齐，空交集/未纳入富集不调用相应科学函数。"""
     require(isinstance(body,dict) and set(body)=={'batch_id'},'系统编排只接受已授权批次，不接受参数或批准覆盖')
     m=workflow.load(sid);ref,batch,plan=batch_for(workflow,m,body['batch_id']);home=workflow.location(sid)
@@ -169,6 +169,9 @@ def execute(workflow,sid,body,*,tools=None,progress=None):
         completed=[v for v in events if v['batch_id']==batch['batch_id'] and v['stage']==module and v['state']=='completed']
         if completed:
             event=completed[-1];rid=event['run_id']
+            if module=='A06_PREP':
+                binding=event['request'].get('pocket_policy')
+                require(isinstance(binding,dict) and binding.get('lock')==site_lock,'旧批次没有本次冻结凭据，请按新方案核查')
             if module=='A06_PREP' and latest['current'].get(module)!=rid:
                 candidate=workflow.run(latest,latest['current'][module])
                 require(candidate['config'].get('version') in ('A06.system_qualification.1','A06.system_qualification.2','A06.system_qualification.3')
@@ -179,8 +182,12 @@ def execute(workflow,sid,body,*,tools=None,progress=None):
         else:
             require(latest['current'].get(module)==batch['initial_binding']['current'].get(module),
                 '该阶段已由本批外的新运行替换，不自动覆盖：'+module)
-            result=workflow.execute_analysis_plan_system_stage(sid,{'batch_id':batch['batch_id'],'stage':module,
-                'expected_current_run_id':latest['current'].get(module)},tools=tools,progress=notify)
+            request=dict(batch_id=batch['batch_id'],stage=module,expected_current_run_id=latest['current'].get(module))
+            if module=='A06_PREP':
+                from science_modules.a06.site_policy import VERSION as version
+                request.update(official_request_retries=True,receptor_path_adapter=True,
+                               pocket_policy=dict(version=version,lock=site_lock))
+            result=workflow.execute_analysis_plan_system_stage(sid,request,tools=tools,progress=notify)
             usable(workflow,workflow.load(sid),result['run_id'])
         record(module,result);return result
     try:
@@ -199,6 +206,9 @@ def execute(workflow,sid,body,*,tools=None,progress=None):
                     value=workflow.execute_analysis_plan_system_decision(sid,{'batch_id':batch['batch_id'],'stage':module,'expected_decision_id':None})
                     decision_ref=value['file']
                 record(module,decision=decision_ref)
+            if not site_lock:
+                notify('请先查看 A06 结合口袋审核表。')
+                return dict(state='awaiting_sites',batch_id=batch['batch_id'])
             original=stage('A06_PREP');current_stage='A06_QUALIFY';notify('复核本批准备资格')
             qualified=workflow.qualify_analysis_plan_system_preparation(sid,{'batch_id':batch['batch_id'],'expected_preparation_run_id':original['run_id']})
             usable(workflow,workflow.load(sid),qualified['run_id']);record('A06_QUALIFY',qualified)

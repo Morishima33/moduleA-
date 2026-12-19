@@ -10,7 +10,7 @@ from modulea.core.kernel import full_workflow
 from modulea.core import system_execution,system_pipeline
 from modulea.core.trace_export import build_trace
 from tests.modulea import plan_report_fixture as fixture
-from tests.modulea.plan_report_nonempty_fixture import string_response,unavailable_sources
+from tests.modulea.plan_report_nonempty_fixture import string_response
 from science_modules.a04 import plan_flow as network
 from science_modules.a06 import plan_preparation_v2 as preparation
 
@@ -75,20 +75,22 @@ class SystemPipelineTests(unittest.TestCase):
         self.assertEqual(self.w.load(self.sid)['runs'],runs);trace=build_trace(self.w,self.sid)
         self.assertTrue(trace['plan_decisions']['system_pipeline']);self.assertEqual(self.w.load(self.sid)['reviews'],self.before['reviews'])
 
-    def test_full_na_pipeline_keeps_fixed_objects_and_skips_disabled_r_and_vina(self):
+    def test_without_site_review_keep_fixed_objects_and_skip_preparation_r_and_vina(self):
         self.prepare(False)
         from science_modules.a05 import plan_flow
         from science_modules.a06 import system_scoring
-        with (patch.object(network,'request',side_effect=string_response),patch.object(preparation,'connect',side_effect=unavailable_sources),
+        with (patch.object(network,'request',side_effect=string_response),
+            patch.object(preparation,'connect',side_effect=AssertionError('策略未选择不得连接口袋')),
             patch.object(plan_flow,'r_call',side_effect=AssertionError('未纳入富集不运行R')),
-            patch.object(system_scoring,'execute_pair',side_effect=AssertionError('全NA不执行Vina'))):
+            patch.object(system_scoring,'execute_pair',side_effect=AssertionError('未选择不执行Vina'))):
             result=self.execute()
-        m=self.w.load(self.sid);self.assertNotIn('A05',m['current']);self.assertNotIn('A06',m['current'])
-        prep=self.w.result(m,m['current']['A06_PREP']);self.assertEqual(prep['summary']['na_pairs'],2)
-        self.assertEqual(prep['summary']['ready_pairs'],0);self.assertEqual(m['reviews'],self.before['reviews'])
+        m=self.w.load(self.sid)
+        self.assertFalse({'A05','A06_PREP','A06','A07'} & set(m['current']))
+        self.assertEqual(m['reviews'],self.before['reviews'])
         records=build_trace(self.w,self.sid)['plan_decisions']['system_pipeline']
-        self.assertEqual([r['stage'] for r in records if r['event']=='stage' and r['state']=='not_applicable'],['A05','A06'])
-        self.assertEqual(result['state'],'awaiting_report_review')
+        self.assertEqual([r['stage'] for r in records if r['event']=='stage' and r['state']=='not_applicable'],['A05'])
+        self.assertEqual(records[-1]['stage'],'A06_INPUT')
+        self.assertEqual(result['state'],'awaiting_sites')
 
     def test_first_approval_keeps_published_batch_and_report_reviewable(self):
         """首次人工通过同一结果，保留原系统回执和已发表报告。"""
@@ -112,18 +114,26 @@ class SystemPipelineTests(unittest.TestCase):
         self.w.review(self.sid,a03,'approved','合成测试复核','撤回后再次通过',withdrawn['review_id'])
         self.assertFalse(self.w.active(self.w.load(self.sid),a07))
 
-    def test_explicit_restart_after_actual_source_failure_reuses_all_completed_stages_and_diagnostics(self):
+    def test_restart_after_input_failure_reuses_all_completed_stages_and_diagnostics(self):
         self.prepare(False)
-        with (patch.object(network,'request',side_effect=string_response),patch.object(preparation,'connect',side_effect=ContractError('明确测试：结构来源中断')),
-            self.assertRaisesRegex(ContractError,'结构来源中断')):self.execute()
-        failed=self.w.load(self.sid);saved={k:v for k,v in failed['current'].items() if k!='A07'}
-        from science_modules.a04 import plan_flow
-        with (patch.object(plan_flow,'fetch',side_effect=AssertionError('已完成PPI不得重取')),
-            patch.object(preparation,'connect',side_effect=unavailable_sources)):result=self.execute()
+        decide=self.w.execute_analysis_plan_system_decision
+        def interrupt(sid,body):
+            if body['stage']=='A06_INPUT':
+                raise ContractError('明确测试：固定输入中断')
+            return decide(sid,body)
+        with (patch.object(network,'request',side_effect=string_response),
+              patch.object(self.w,'execute_analysis_plan_system_decision',side_effect=interrupt),
+              self.assertRaisesRegex(ContractError,'固定输入中断')):
+            self.execute()
+        failed=self.w.load(self.sid)
+        with patch.object(network,'fetch',side_effect=AssertionError('已完成PPI不得重取')):
+            result=self.execute()
         m=self.w.load(self.sid)
-        for k,v in saved.items():self.assertEqual(m['current'][k],v)
-        trace=build_trace(self.w,self.sid)['plan_decisions'];self.assertTrue(any(r['event']=='failed' for r in trace['system_pipeline']))
-        self.assertEqual(result['state'],'awaiting_report_review');self.assertEqual(m['reviews'],self.before['reviews'])
+        self.assertEqual(m['current'],failed['current'])
+        trace=build_trace(self.w,self.sid)['plan_decisions']
+        self.assertTrue(any(r['event']=='failed' for r in trace['system_pipeline']))
+        self.assertEqual(result['state'],'awaiting_sites')
+        self.assertEqual(m['reviews'],self.before['reviews'])
 
     def test_hold_and_client_overrides_block_without_replacing_scientific_results(self):
         self.prepare(True)

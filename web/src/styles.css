@@ -48,6 +48,37 @@ a:hover { color: #0A4350; }
 .automatic-stage summary { cursor: pointer; }
 .automatic-stage details ul { margin: 6px 0 0; padding-inline-start: 20px; }
 .automatic-result-previews:empty { min-height: 1px; }
+
+/* 结合口袋审核表独立滚动，筛选项随可用宽度换行。 */
+.pocket-review { container-type: inline-size; scroll-margin-top: 90px; gap: 12px; overflow-wrap: anywhere; }
+.pocket-review h3, .pocket-review p { margin: 0; }
+.pocket-review h3 { font-size: 16px; }
+.pocket-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.pocket-actions .ant-btn { max-width: 100%; white-space: normal; height: auto; min-height: 32px; }
+.pocket-options, .pocket-counts { display: grid; gap: 8px; margin: 0; }
+.pocket-options { grid-template-columns: repeat(auto-fit, minmax(min(208px, 100%), 1fr)); }
+.pocket-options .ant-checkbox-wrapper { padding: 10px; border: 1px solid #DCE1E5; border-radius: 8px; margin: 0; }
+.pocket-options .ant-checkbox-wrapper-checked { background: #F1F8F9; border-color: #0F5E6E; }
+.pocket-options strong { display: block; margin-bottom: 3px; }
+.pocket-counts { grid-template-columns: repeat(4, minmax(0,1fr)); background: #F6F8F9; padding: 10px; border-radius: 8px; }
+.pocket-counts dt { color: #56636F; font-size: 13px; }
+.pocket-counts dd { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pocket-review .ant-table-cell { vertical-align: top; overflow-wrap: anywhere; }
+/* 手机把同一行的各列竖排，选位点时无需来回横移对照蛋白和来源。 */
+@container (max-width: 620px) {
+  .pocket-review .pocket-scroll-hint,
+  .pocket-review .ant-table-content colgroup,
+  .pocket-review .ant-table-content thead,
+  .pocket-review .ant-table-measure-row { display: none; }
+  .pocket-review .ant-table-content table,
+  .pocket-review .ant-table-content tbody { display: block; width: 100% !important; }
+  .pocket-review .ant-table-row { display: block; border: 1px solid #DCE1E5; border-radius: 8px; margin-bottom: 10px; }
+  .pocket-review .ant-table-row > td { display: block; border: 0; padding: 8px 10px; }
+  .pocket-review .ant-table-row > td:first-child { background: #F1F8F9; border-radius: 8px 8px 0 0; }
+}
+@container (max-width: 500px) {
+  .pocket-counts { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
 .segs { display: flex; gap: 3px; }
 .segs span { flex: 1 1 0; height: 8px; border-radius: 2px; }
 

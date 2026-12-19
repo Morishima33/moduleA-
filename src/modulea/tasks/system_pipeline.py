@@ -17,6 +17,8 @@ def run(settings,task,manager):
             if line.startswith('PROGRESS '):manager.update(task['task_id'],progress={'step_zh':line[9:].strip(),'done':0,'total':1})
     if process.wait()!=0 or not output.is_file():raise ValueError('系统编排未完成；已有科学原件、阶段结果和失败诊断保留，请查看日志')
     result=json.loads(output.read_text('utf8'))
+    if result.get('state')=='awaiting_sites':
+        return '请在 A06 选择策略，核查并冻结结合口袋。'
     if result.get('state')!='awaiting_report_review':raise ValueError('系统编排未形成实际报告终态')
     manager.update(task['task_id'],progress={'step_zh':'本批适用分支及双报告已归档，等待结论复核','done':1,'total':1})
     return '统一系统批次已归档：'+result['report_run_id']+'；不适用与NA保留，未签署人工复核。'

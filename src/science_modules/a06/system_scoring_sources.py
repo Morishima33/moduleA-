@@ -153,12 +153,19 @@ def result_tables(data,rows,ref):
     reasons.extend(dict(object_type='pair',object_id=row['compound_id']+' / '+row['target_id'],
         failure_stage='scoring',failure_code='scoring_execution_failed',retryable=False,reason_zh=row['reason_zh'])
         for row in rows if row['state']=='failed')
+    if any(item.get('freeze') for item in data['receptors']):
+        for diagnostic in reasons:
+            if diagnostic['object_type']=='pair' and any(token in diagnostic['reason_zh']
+                    for token in ('姿势','原子','Top-1','模式数','构象')):
+                diagnostic.update(failure_stage='pose_quality',failure_code='pose_quality_failed')
     return {'scoring_packet':[ref],'plan_scoring_pairs':table_rows(rows),'source_diagnostics':reasons}
 
 
 def compute(workflow,sid,run,tools,progress):
     """只计算未完成组合，完成原件先按原命令/输入/Top1复验，失败诊断不变成成功。"""
     home=workflow.location(sid);data=derive(workflow.root,sid,run['inputs']);folder=home/'runs/A06'/run['run_id']/'system_scoring'
+    require(data['receptors'] and all(r.get('freeze') for r in data['receptors']),
+            '原受体缺少实验位点审核，不能启动新评分')
     executable=check_tools(tools);binary=folder/'software/vina.exe'
     if binary.exists():require(binary.read_bytes()==executable.read_bytes(),'恢复时固定Vina字节已改变')
     else:binary.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(executable,binary)

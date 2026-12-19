@@ -202,7 +202,7 @@ def download_ccd(code, folder):
     return path
 
 
-def attempt(root, source, row, spec, round_no, folder, tools, progress, box_padding=5.0, vina_parameters=None, selection_files=None):
+def attempt(root, source, row, spec, round_no, folder, tools, progress, box_padding=5.0, vina_parameters=None, selection_files=None, site_box=None, site_ccd=None):
     """一遍只使用该方案独立结构；预测先出证据，不能代签口袋确认。"""
     import gemmi
     folder.mkdir(parents=True, exist_ok=False)
@@ -234,8 +234,8 @@ def attempt(root, source, row, spec, round_no, folder, tools, progress, box_padd
                     "共晶参考缺原子或存在共价连接")
             reference = _ligand_lines(converted, spec["reference_code"], spec["reference_chain"],
                                       spec["reference_sequence"], spec.get("altloc"))
-            box = reference_box(reference, box_padding)
-            ccd = download_ccd(spec["reference_code"], folder)
+            box = site_box if site_box is not None else reference_box(reference, box_padding)
+            ccd = site_ccd or download_ccd(spec["reference_code"], folder)
             prepared = prepare_reference_ligand(ccd.read_text(encoding="utf-8"), reference,
                 spec["reference_code"], spec["reference_chain"], spec["reference_sequence"],
                 _meeko_settings())
@@ -245,7 +245,8 @@ def attempt(root, source, row, spec, round_no, folder, tools, progress, box_padd
                 "reference_code", "reference_chain", "reference_sequence")}
         else:
             progress("两次预测口袋：" + row["symbol"])
-            options = {}
+            from docking_p2rank import structure_method_from_cif
+            options = dict(structure_method=structure_method_from_cif(block,spec["source_type"]))
             if selection_files is not None:
                 from .pocket_selection import select
                 options["selector"] = lambda refs: select(root, refs, protein, cif, spec, box_padding, selection_files)

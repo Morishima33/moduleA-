@@ -10,6 +10,14 @@ import TaskScientificProgress from './TaskScientificProgress';
 // 进行中的任务状态
 const ACTIVE = new Set(['queued', 'running']);
 
+// 对接中断后须从原研究核对输入和位点。旧任务的重试不能替代新一轮授权。
+const POCKET_TASKS = new Set([
+  'joint_trial', 'a06_trial', 'a06_auto_run', 'a06_auto_start', 'a06_resume', 'native_a06',
+  'a06_plan_scoring', 'a06_plan_pocket_review', 'plan_system_receptor_path_scoring',
+  'plan_system_receptor_rescue', 'plan_system_receptor_rescue_v2',
+  'plan_rescue_worker_io', 'plan_rescue_worker_io_v2',
+]);
+
 /** 组件参数 */
 interface Props {
   open: boolean; // 是否打开
@@ -141,7 +149,9 @@ function TaskCard({ task, showLog, observe, onToggleLog, onCancel, onRetry }: { 
   const color = taskColor(task.state); // 状态配色
   const active = ACTIVE.has(task.state); // 是否进行中
   // 自动分析在工作台读取当前资料后重新开始，沿用已完成结果。
-  const canRetry = task.kind !== 'plan_automatic_pipeline' && ['failed', 'cancelled', 'interrupted'].includes(task.state);
+  const stopped = ['failed', 'cancelled', 'interrupted'].includes(task.state);
+  const pipeline = ['plan_automatic_pipeline', 'plan_system_pipeline'].includes(task.kind);
+  const canRetry = stopped && !POCKET_TASKS.has(task.kind) && !pipeline;
   return (
     <div style={{ border: '1px solid #DCE1E5', borderRadius: 10, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
@@ -169,6 +179,10 @@ function TaskCard({ task, showLog, observe, onToggleLog, onCancel, onRetry }: { 
       {observe&&(task.kind==='plan_system_receptor_rescue'||task.kind==='plan_system_receptor_rescue_v2')&&
         <TaskScientificProgress taskId={task.task_id} active={active}/>}
       {task.message_zh && <div className="small">{task.message_zh}</div>}
+      {stopped && pipeline && <div className="small muted">请在计算工作台查看续做条件。对接前须核查并冻结位点。</div>}
+      {stopped && POCKET_TASKS.has(task.kind) && <div className="small muted">
+        请回到{task.kind === 'joint_trial' ? '补充靶点的联合来源试跑区' : 'A06 对接页'}核对本批口袋和执行条件。
+      </div>}
       {task.error_zh && <Alert type="error" showIcon message="失败原因" description={<span style={{ overflowWrap: 'anywhere' }}>{task.error_zh}</span>} />}
       {/* 操作按钮 */}
       <Space wrap>

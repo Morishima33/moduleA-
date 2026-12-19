@@ -200,7 +200,7 @@ export default function App() {
               {inbox.status === 'ready' && <Badge count={inbox.items.length} showZero color="#C76E00" style={{ marginLeft: 6 }} />}
             </Button>
             {route.page === 'study' && <Button disabled={!session?.capabilities.create_study} onClick={() => setNewStudyOpen(true)}>新建研究</Button>}
-            {route.page === 'study' && route.moduleId === 'A06_PREP' && <Button href={hrefFor({page: 'plan-pockets', studyId: route.studyId})}>核对预测口袋</Button>}
+            {route.page === 'study' && route.moduleId === 'A06_PREP' && <Button href={hrefFor({page: 'plan-pockets', studyId: route.studyId})}>旧版口袋证据</Button>}
             {/* 后台任务入口；有活动任务时显示数量 */}
             <Button icon={<UnorderedListOutlined />} onClick={() => openTasks()}>
               后台任务

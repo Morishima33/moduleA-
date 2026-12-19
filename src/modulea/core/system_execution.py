@@ -386,7 +386,13 @@ def _execute(workflow,sid,body,*,tools=None,progress=None):
     require(ref,'找不到本研究登记的系统批次');batch,plan=require_batch(workflow,m,ref);module=body['stage']
     retry_from=body.get('retry_from');retry_requests=body.get('official_request_retries',False)
     if set(body)!=fields:
-        require(retry_requests is True and batch.get('automation_file')
+        frozen=body.get('pocket_policy')
+        if isinstance(frozen,dict):
+            lock=frozen.get('lock')
+            folder=verified_file(home,lock).parent.parent
+            current=read_json(folder/'current.json')
+            require(current.get('lock')==lock and current['state']=='frozen','当前批次口袋尚未冻结')
+        require(retry_requests is True and (batch.get('automation_file') or isinstance(frozen,dict))
             and batch.get('preparation_protocol')=='A06.system_preparation.3','官方请求重试需要本批自动执行授权')
     if retry_from:
         safe_id(retry_from,'run');require(retry_from==body['expected_current_run_id'],'补算必须绑定原当前准备')
@@ -400,7 +406,9 @@ def _execute(workflow,sid,body,*,tools=None,progress=None):
     policy=body.get('pocket_policy')
     if 'pocket_policy' in body:
         from science_modules.a06.pocket_selection import POLICY
-        require(adapter is True and policy==POLICY,'预测口袋协议无效')
+        require(adapter is True and (policy==POLICY or
+                isinstance(policy,dict) and policy.get('version')=='A06.experimental_sites.1'
+                and policy.get('lock',{}).get('role')=='pocket_freeze'),'预测口袋协议无效')
     if 'receptor_path_adapter' in body:
         require(adapter is True,'受体工具路径适配请求无效')
     parent_modules=dependencies(module,batch.get('foundation_stage'))

@@ -106,12 +106,13 @@ def joint(app, req, sid, task_id, *, start=False, file=None):
         result = trial.published(root)
         payload = dict(run_id=task_id, key=root.name)
         if start:
-            if req.json() != {'key':root.name} or result:
-                raise ApiError(409,'GATE_BLOCKED','试跑结果或上游已更新，请刷新')
-            task, created = app.tasks.submit(sid, trial.KIND, '联合来源独立试跑', payload)
-            if not created:
-                raise ApiError(409,'GATE_BLOCKED','本研究有任务正在运行，请在后台任务中查看')
-            return dict(task=task), 202
+            raise ApiError(409,'GATE_BLOCKED','请先勾选策略并审核结合口袋。')
+        latest=trial.reviewed_result(root)
+        if latest and file is None:
+            result=latest
+        if file and file.startswith('site_'):
+            result=latest
+            file=file[5:]
         if file is not None:
             if file not in trial.FILES or not result:
                 raise not_found('试跑附件')
@@ -119,6 +120,8 @@ def joint(app, req, sid, task_id, *, start=False, file=None):
             return 'download', model.read_checked(root, result['files'][file]), name, mime
         if result:
             base = f'/api/v1/studies/{sid}/analysis-plan/independent-a05/{task_id}/joint-trial/files/'
+            if latest:
+                base+='site_'
             result = dict(result, files={name:base+name for name in trial.FILES})
         recent = None
         if not result:

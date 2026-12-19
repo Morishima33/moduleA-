@@ -810,6 +810,69 @@ export interface PlanPocketInfo {
   }[]}[];
 }
 
+// 结合口袋核查只展示服务端判定。概率和重叠比例使用 0–1 原值，缺失不填零。
+export type PocketStrategy = 'experimental' | 'priority' | 'standard';
+export interface PocketRow {
+  id: string;
+  target_id: string;
+  symbol: string;
+  protein_name: string;
+  uniprot: string;
+  species: string;
+  structure_source: string;
+  structure_id: string;
+  chains: string[];
+  ligand: string;
+  grade: 'A' | 'B' | 'C' | 'insufficient';
+  sources: string[];
+  pmids: string[];
+  dois: string[];
+  key_residues: string[];
+  critical_positions?: number[];
+  rmsd?: number;
+  spatial?: boolean;
+  rank: number | null;
+  probability: number | null;
+  mean_plddt: number | null;
+  min_plddt: number | null;
+  max_pae: number | null;
+  overlap: {
+    experimental: number;
+    predicted: number;
+    count?: number;
+    common: string[];
+    coverage: number | null;
+    ratio: number | null;
+    critical: boolean | null;
+  };
+  quality_ok: boolean;
+  strategy: string;
+  eligible: boolean;
+  included: boolean;
+  reason_zh: string;
+}
+
+/** 研究正式批次和联合试跑共用审核视图，后者另外绑定独立富集任务。 */
+export interface PocketReviewInfo {
+  state: 'waiting' | 'ready' | 'running' | 'review' | 'frozen' | 'completed' | 'historical' | 'failed';
+  historical: boolean;
+  reason_zh: string;
+  context_hash: string;
+  strategies: PocketStrategy[];
+  review_hash: string;
+  rows: PocketRow[];
+  counts: Record<'total' | 'a' | 'b' | 'insufficient' | 'quality' | 'included' | 'excluded' | 'pairs', number>;
+  can_freeze: boolean;
+  choices: Record<string, string>;
+  required_choices: string[];
+}
+
+/** 冻结只提交已核查版本及人工选择，不传科学参数或客户端的判断。 */
+export type PocketRequest = { context_hash: string; trial_id?: string } & (
+  { action: 'prepare'; strategies: PocketStrategy[] } |
+  { action: 'freeze'; review_hash: string; choices: Record<string, string> }
+);
+
 /** 用户提交完整受体顺序的预测口袋采用决定。 */
 export interface PlanPocketRequest {
   request_id: string; expected_input_id: string; expected_preparation_run_id: string;

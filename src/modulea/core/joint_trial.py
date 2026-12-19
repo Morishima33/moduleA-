@@ -257,8 +257,17 @@ def prepare(root, tools, plan, selected, receptors, identities, progress):
     return results[:2], results[2:], config, binary
 
 
-def score(root, compounds, receptors, config, binary, plan, progress):
-    from science_modules.a06 import plan_score_pair as pair, exploratory_rules as rules
+def score(root, compounds, receptors, config, binary, plan, progress, *, site_lock=None):
+    if any(c['state']=='ready' for c in compounds) and any(r['state']=='ready' for r in receptors):
+        require(site_lock and all(r.get('freeze')==site_lock for r in receptors),'评分前必须冻结结合口袋')
+        frozen=read_json(verified_file(root,site_lock))
+        require(frozen['version']=='A06.experimental_sites.1','未核查口袋版本')
+        for receptor in receptors:
+            selected=frozen['pockets'].get(receptor['target_id'])
+            require(selected==receptor.get('accepted') and (selected is not None)==(receptor['state']=='ready'),
+                    '计分受体或搜索盒已变更')
+        prefix='site_'+site_lock['sha256'][:16]+'_pair'
+    from science_modules.a06 import plan_score_pair as pair
     from science_modules.a06.plan_scoring_inputs import ligand_record
     from .plan_scoring import configuration
     settings = configuration(dict(parameters=config['vina_parameters'], packet=dict(analysis_parameter_hash=plan['parameter_hash']),
@@ -273,22 +282,16 @@ def score(root, compounds, receptors, config, binary, plan, progress):
             if c['state']!='ready' or r['state']!='ready':
                 row['reason_zh'] = '；'.join(x['reason_zh'] for x in (c,r) if x['state']!='ready')
                 continue
-            action = '复核已有评分 ' if (root/('pair'+str(len(scores))+'.json')).exists() else '评分 '
+            action = '复核已有评分 ' if (root/(prefix+str(len(scores))+'.json')).exists() else '评分 '
             progress(action + name + ' / ' + r['symbol'])
             ligand = ligand_record(c)
             ev = r['accepted']
             args = [binary, ligand, ev['receptor'], ev['box'], settings]
             binding = [row, file_record(root, binary, 'vina'), *args[1:]]
-            ref = checkpoint(root, 'pair'+str(len(scores)), binding,
+            ref = checkpoint(root, prefix+str(len(scores)), binding,
                              lambda folder: pair.execute(root, folder/'score', *args))
             checked = pair.validate(root, ref, *args)
             row.update(state=checked['state'], score=checked['score'], reason_zh=checked['reason_zh'], execution=ref)
-            if checked['state']=='failed' and checked.get('pose'):
-                decision = rules.assess_execution(verified_file(root, ligand).read_text('ascii'),
-                    verified_file(root, checked['pose']).read_text('ascii'), ev['box'], settings, checked)
-                if decision:
-                    row.update(state='completed', quality='探索', score=decision['score'],
-                               reason_zh='单个氢原子越界符合探索规则', boundary=decision)
     return scores
 
 
@@ -298,6 +301,23 @@ FILES = {
     'matrix': ('A06_试跑评分.csv','text/csv'),
     'issues': ('A04_STRING未匹配.csv','text/csv'),
 }
+
+
+def reviewed_result(root):
+    path=root/'sites/current.json'
+    if not path.exists():
+        return None
+    state=read_json(path)
+    if state.get('state')!='completed':
+        return None
+    folder=verified_file(root,state['lock']).parent
+    rec=read_json(folder/'result.json')
+    data=rec['data']
+    require(rec['digest']==fingerprint(data) and data['key']==root.name and data['freeze']==state['lock'],
+            '审核结果索引不一致')
+    for ref in data['files'].values():
+        verified_file(root,ref)
+    return data
 
 
 def published(root):
@@ -342,6 +362,8 @@ def exports(root, label, row, compounds, receptors, scores, summary, issues, a05
     scored=sum(x['state']=='completed' for x in scores)
     notes=[f"STRING 未唯一匹配 {len(issues)} 项，受体排序仅使用已识别的网络。未改动正式复核。"]
     from science_modules.a06.pocket_selection import describe
+    if any('freeze' in receptor for receptor in receptors):
+        notes.append('实验依据只支持位点定位，未证明本次成分与受体结合。各成分使用同一预先冻结的受体口袋。')
     for receptor in receptors:
         for trace in receptor.get('attempts', []):
             text = describe(trace['evidence'])
@@ -386,32 +408,7 @@ def exports(root, label, row, compounds, receptors, scores, summary, issues, a05
 
 
 def execute_trial(settings,sid,tid,key,progress):
-    from .automatic_pipeline import _temporary, _label, _intake
-    from .independent_a05 import read_checked, scope
-    import time
-    progress('核对本批补充交集及独立富集')
-    root,w,m,row,plan,a05=inputs(settings,sid,tid,full=True)
-    require(root.name==key,'试跑绑定的输入已改变，请重新打开 A03')
-    root.mkdir(parents=True,exist_ok=True)
-    if not published(root):
-        selected,ids=compounds(w,m,row,plan)
-        progress('按原方案核对 STRING 网络及前两位受体')
-        for attempt in range(3):
-            try:
-                rec,summary,issues=network(root,row['intersection'],plan)
-                break
-            except (OSError,ValueError) as error:
-                if attempt==2 or not _temporary(error):
-                    raise
-                progress('STRING 暂时不可用，准备重试')
-                time.sleep((2,8)[attempt])
-        c,r,config,binary=prepare(root,settings.science_tools_root,plan,selected,rec,ids,progress)
-        scores=score(root,c,r,config,binary,plan,progress)
-        progress('生成 A07 独立试跑报告并核对附件')
-        data=exports(root,_label(_intake(w,m)),row,c,r,scores,summary,issues,a05)
-        latest=inputs(settings,sid,tid,full=True)
-        require(latest[0]==root and latest[-1]==a05,'试跑期间输入已变更，结果未发布')
-        for ref in list(a05['files'].values()) + list(a05.get('translation_revision',{}).get('files',{}).values()):
-            read_checked(scope(settings,sid)/'runs'/tid,ref)
-        write_json(root/'published.json',dict(data=data,digest=fingerprint(data)))
+    # 原入口仅复读既有归档。新试跑由 site_review 执行。
+    root,*_=inputs(settings,sid,tid,full=True)
+    require(root.name==key and published(root),'请先按新规则审核和冻结结合口袋')
     return dict(run_id=tid,state='complete' if published(root)['scored']==4 else 'partial')

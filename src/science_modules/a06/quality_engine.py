@@ -11,7 +11,7 @@ from docking_top10_execute import (
 )
 from docking_ligand import prepare_ligand
 from docking_reference_ligand import prepare_reference_ligand
-from docking_p2rank import run_twice, _prediction_rows, _residue_keys
+from docking_p2rank import run_twice, structure_method_from_cif, _prediction_rows, _residue_keys
 from science_modules.a06.two_pass import assess_attempt
 
 
@@ -174,7 +174,8 @@ def attempt(root, source, row, spec, round_no, folder, tools, progress):
             progress("两次预测首位口袋：" + row["symbol"])
             pdb = _write_text(folder / "prediction_input.pdb", protein, "ascii")
             predicted = run_twice(tools / "environments/p2rank_2.5", pdb,
-                                  folder / "p2rank", row["symbol"], root)
+                                  folder / "p2rank", row["symbol"], root,
+                                  structure_method=structure_method_from_cif(block))
             raw_rows = [_prediction_rows(verified_file(root, r))[0] for r in
                         predicted["files"] if r["role"] == "p2rank_prediction"]
             from science_modules.a06.two_pass import pocket_key

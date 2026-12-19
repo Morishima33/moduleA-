@@ -256,10 +256,13 @@ function StudyWorkspace({ studyId, moduleId, runId, grouped, focus }: StudyPageP
   const downstream = view && viewMatches ? <DownstreamCard studyId={studyId} downstream={view.downstream} /> : null;
 
   // 研究管理菜单
+  const nextIsDocking = next?.module_id === 'A06' || next?.module_id === 'A06_PREP';
   const menuItems = s.trashed
     ? [{ key: 'restore', label: '从回收站恢复…' }]
     : [
-        { key: 'continue', label: '后台生成下一批结果' },
+        nextIsDocking
+          ? { key:'pockets', label: '核查结合口袋' }
+          : { key: 'continue', label: '后台生成下一批结果' },
         { key: 'trash', label: '移入回收站…', danger: true },
       ];
 
@@ -292,7 +295,12 @@ function StudyWorkspace({ studyId, moduleId, runId, grouped, focus }: StudyPageP
             <h1 style={{ margin: 0, fontSize: 20, flex: '1 1 200px', minWidth: 0 }}>{s.title_zh} <KindTag kind={s.kind} /></h1>
             {s.has_analysis_plan && !s.trashed && app.session?.capabilities.system_pipeline &&
               <Button href={hrefFor({page:'system-pipeline',studyId})}>打开计算工作台</Button>}
-            {study && inputReady && <Dropdown menu={{ items: menuItems, onClick: ({ key }) => (key === 'continue' ? doContinue() : setManage(key as 'trash' | 'restore')) }}>
+            {study && inputReady && <Dropdown menu={{ items: menuItems, onClick: ({ key }) => {
+              if (key === 'pockets') {
+                if (runId || !locateStage('a06-pocket-review')) navigate({page:'study',studyId,moduleId:'A06_PREP',focus:'action'});
+              } else if (key === 'continue') doContinue();
+              else setManage(key as 'trash' | 'restore');
+            } }}>
               <Button icon={<MoreOutlined />}>研究管理</Button>
             </Dropdown>}
           </div>

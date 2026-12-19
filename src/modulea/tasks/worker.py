@@ -925,6 +925,8 @@ def run_task(settings: Settings, task_id: str) -> int:
         print("任务已取消、中断或已被认领，不重复执行：" + task_id, flush=True)
         return 1
     try:
+        from .manager import check_site_entry
+        check_site_entry(task['kind'],json.loads(task['payload'] or '{}'))
         text = HANDLERS[task["kind"]](settings, task, manager)
         if task["kind"] in {"a02_sources_retry", "plan_system_disease_publication"} or (
                 task["kind"] == "source_upload" and json.loads(task["payload"])["module_id"] == "A02"):

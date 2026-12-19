@@ -133,7 +133,7 @@ class Stages:
             prep_batch = workflow.run(manifest, prep).get('batch_file') if prep else None
             for batch_ref in reversed(manifest.get(execution.BATCHES, [])):
                 header = read_json(verified_file(self.home, batch_ref))
-                adopt = (prep_batch == batch_ref and header.get('automation_file')
+                adopt = (not self.intent.get('pocket_policy') and prep_batch == batch_ref and header.get('automation_file')
                          and header['plan_file'] == self.intent['plan_file'] and workflow.active(manifest, prep))
                 if (header.get('automation_file') == self.ref or adopt) and not header.get('foundation_stage'):
                     batch, _ = execution.require_batch(workflow, manifest, batch_ref)
@@ -257,23 +257,18 @@ class Stages:
             'batch_id':batch['batch_id'],'expected_preparation_run_id':preparation['run_id']})['run_id']
 
     def run(self, stage):
+        if stage in ('A06_PREP','A06_QUALIFY','A06'):
+            policy=self.intent.get('pocket_policy')
+            if not isinstance(policy,dict) or not policy.get('lock'):
+                return _row(stage,'blocked','请在 A06 选择策略，核查并冻结结合口袋。')
+            require(self.tools,'请核查对接工具环境')
         self.begin(stage)
         workflow = self._workflow()
         if stage == 'A05' and not any(self.plan['parameters'][key] for key in ('a05.include_go', 'a05.include_kegg')):
             return _row(stage, 'not_applicable', '方案未选择 GO 或 KEGG')
-        retry=self.intent.get('retry_a06')
         with workflow.handoff_read_cache():
             manifest = self._guard(workflow)
-            if retry and stage=='A06_PREP' and manifest['current'].get(stage)!=retry['preparation_run']:
-                current=workflow.run(manifest,manifest['current'][stage])
-                binding=self._preparation_binding(workflow,manifest,current)
-                require(binding.get('retry_from')==retry['preparation_run'] and
-                        binding.get('backup_search')==self.intent.get('a06_backup') and
-                        binding.get('pocket_policy')==self.intent.get('pocket_policy') and
-                        binding.get('receptor_path_adapter')==self.intent.get('receptor_path_adapter'),
-                        '已有其他结构准备，停止补算')
-                return self._result(workflow,stage,current['run_id'],reused=True)
-            if stage in ('A00', 'A01', 'A02', 'A03', 'A03_SELECT', 'A04', 'A05', 'A06_PREP') and not retry:
+            if stage in ('A00', 'A01', 'A02', 'A03', 'A03_SELECT', 'A04', 'A05'):
                 reused = self._reuse(workflow, manifest, stage)
                 if reused:
                     return reused
@@ -304,25 +299,22 @@ class Stages:
                     self.sid, {'batch_id': batch['batch_id'], 'expected_preparation_run_id': prep})
                 manifest=self._guard(workflow)
                 current=workflow.run(manifest,result['run_id'])
-            backup=self._backup_after_qualification(workflow,manifest,current,batch)
-            return self._result(workflow,stage,backup or current['run_id'],reused=reused and not backup)
+            return self._result(workflow,stage,current['run_id'],reused=reused)
         elif stage == 'A06':
             return self._score(workflow, manifest, batch)
         else:
             request={'batch_id':batch['batch_id'],'stage':stage,'expected_current_run_id':manifest['current'].get(stage)}
             if stage == 'A06_PREP' and self.tools:
+                current=manifest['current'].get(stage)
+                if current:
+                    run=workflow.run(manifest,current)
+                    if run.get('batch_file')==batch['file']:
+                        require(self._preparation_binding(workflow,manifest,run).get('pocket_policy')==self.intent['pocket_policy'],
+                                '同批次已有其他冻结口袋，停止复用')
+                        return self._result(workflow,stage,current,reused=True)
                 _prime_rcsb_trust(self.progress)
-                if self.intent.get('official_request_retries'):
-                    _configure_p2rank_java(self.progress)
-                    request['official_request_retries']=True
-                    if self.intent.get('receptor_path_adapter'):
-                        request['receptor_path_adapter']=True
-                        if self.intent.get('pocket_policy'):
-                            request['pocket_policy']=self.intent['pocket_policy']
-                    if retry and self.intent.get('a06_backup'):
-                        request['backup_search']=self.intent['a06_backup']
-                if retry:
-                    request['retry_from']=retry['preparation_run']
+                request.update(official_request_retries=True,receptor_path_adapter=True,
+                               pocket_policy=self.intent['pocket_policy'])
             result = workflow.execute_analysis_plan_system_stage(
                 self.sid, request,
                 tools=self.tools, progress=self.progress)

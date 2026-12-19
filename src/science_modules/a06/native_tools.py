@@ -95,7 +95,7 @@ print(json.dumps(sorted(files)))
         """准备/评分开始和发表前完整重核，运行中不能静默切换工具、模型或解释器。"""
         require(fingerprint(self.signature()) == self.signature_sha256, '新平台工具、模型、依赖或字体已改变')
 
-    def run(self, command, folder, record, *, cwd=None, timeout=900, environment=None):
+    def run(self, command, folder, record, *, cwd=None, timeout=900, environment=None, context=None):
         """固定argv、无shell，真实命令/日志/返回码另存；取消继承原任务进程树。"""
         folder=Path(folder);folder.mkdir(parents=True,exist_ok=True)
         env=dict(os.environ)
@@ -104,13 +104,13 @@ print(json.dumps(sorted(files)))
             env.pop(key,None)
         env.update(environment or {})
         env.update(self.signature_value['execution_environment'])
-        write_json(folder/(record+'.request.json'),{'arguments':command,'platform_protocol':VERSION,
+        write_json(folder/(record+'.request.json'),{**(context or {}),'arguments':command,'platform_protocol':VERSION,
             'tools_sha256':self.signature_sha256,'execution_environment':self.signature_value['execution_environment']})
         print('PROGRESS 原生工具：'+Path(command[0]).name,flush=True)
         try:
             done=subprocess.run(command,cwd=cwd or folder,env=env,capture_output=True,
                 text=True,encoding='utf-8',errors='replace',timeout=timeout)
-            value={'arguments':command,'returncode':done.returncode,'stdout':done.stdout,'stderr':done.stderr,
+            value={**(context or {}),'arguments':command,'returncode':done.returncode,'stdout':done.stdout,'stderr':done.stderr,
                    'finished_at':now(),'platform_protocol':VERSION,'tools_sha256':self.signature_sha256}
         except subprocess.TimeoutExpired as error:
             write_json(folder/record,{'arguments':command,'returncode':None,'failure_kind':'timeout',
@@ -145,34 +145,19 @@ print(json.dumps(sorted(files)))
         require(path.is_file() and path.stat().st_size>0,'Meeko未输出完整受体')
         return path
 
-    def predict_twice(self, tool_dir, pdb_path, output_dir, target, root):
-        """Java直接启动官方2.5主类；原单线程/两遍/首位包络规则与原始CSV均保留。"""
-        from docking_p2rank import _prediction_rows, box_from_prediction
-        output=Path(output_dir);output.mkdir(parents=True,exist_ok=False)
-        pdb_path=Path(pdb_path).resolve()
-        separator=';' if os.name=='nt' else ':'
-        classpath=str(self.p2rank/'bin/p2rank.jar')+separator+str(self.p2rank/'bin/lib/*')
-        env={'INSTALL_DIR':str(self.p2rank),'JAVA_HOME':str(self.java.parent.parent)}
-        rows=[];files=[]
-        for repeat in (1,2):
-            directory=output/f'repeat_{repeat}'
-            command=[str(self.java),'-Xmx2048m','-cp',classpath,'cz.siret.prank.program.Main',
-                'predict','-f',str(pdb_path),'-threads','1','-visualizations','0','-o',str(directory)]
-            self.run(command,output,f'repeat_{repeat}_execution.json',cwd=self.p2rank,environment=env)
-            predictions=list(directory.rglob('*_predictions.csv'))
-            require(len(predictions)==1,'P2Rank预测表缺失或不唯一，不能解释为无口袋')
-            rows.append(_prediction_rows(predictions[0])[0])
-            files += [file_record(root,predictions[0],'p2rank_prediction'),
-                      file_record(root,output/f'repeat_{repeat}_execution.json','p2rank_execution')]
-        keys=('rank','score','probability','center_x','center_y','center_z','residue_ids')
-        require(int(rows[0]['rank'])==1 and all(rows[0][k]==rows[1][k] for k in keys),'两次P2Rank首位口袋不一致')
-        value={'schema_version':'A06.platform_p2rank.1','target':target,'p2rank_version':'2.5',
-            'tools_sha256':self.signature_sha256,'input_pdb':file_record(root,pdb_path,'p2rank_input_pdb'),
-            'selected_pocket_rank':1,'score':float(rows[0]['score']),'probability':float(rows[0]['probability']),
-            'box':box_from_prediction(pdb_path.read_text('ascii'),rows[0],5.0),
-            'repeat_consistent':True,'redocking_status':'not_applicable_no_reference_ligand','files':files,'created_at':now()}
-        write_json(output/'pocket.json',value)
-        return value
+    def run_prediction(self, args, output, record, context):
+        """原生 Java 直接启动固定主类，保留隔离环境、请求和完整日志。"""
+        classpath = os.pathsep.join(str(self.p2rank / name) for name in ('bin/p2rank.jar', 'bin/lib/*'))
+        env = {'INSTALL_DIR': str(self.p2rank), 'JAVA_HOME': str(self.java.parent.parent)}
+        command = [str(self.java), '-Xmx2048m', '-cp', classpath, 'cz.siret.prank.program.Main', *args]
+        self.run(command, output, record, cwd=self.p2rank, environment=env, context=context)
+
+    def predict_twice(self, tool_dir, pdb_path, output_dir, target, root, *, selector=None, structure_method=None):
+        """原生路径使用本机清单中的 P2Rank，按结构方法选择并核验实际模型。"""
+        from docking_p2rank import predict_files, _pocket
+        io = WorkerIO()
+        result = io.bind(predict_files)(self.p2rank, pdb_path, output_dir, root, structure_method, native=self)
+        return io.bind(_pocket)(root, output_dir, target, result, selector)
 
     def repair_observed(self, source, output, evidence, folder):
         """原有限修补脚本原字节复用，固定CPU和版本，原重原子及主链约束照常阻断。"""

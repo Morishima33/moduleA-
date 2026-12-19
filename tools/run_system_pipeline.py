@@ -21,7 +21,7 @@ def main():
     result=w.execute_analysis_plan_system_pipeline(args.study,{'batch_id':body['batch_id']},tools=args.tools_root,
         progress=lambda message:print('PROGRESS '+message,flush=True))
     args.result_file.write_text(json.dumps(result,ensure_ascii=False),encoding='utf8')
-    print('已归档本批双报告，结论等待独立复核',flush=True)
+    print('请先完成结合口袋审核' if result.get('state')=='awaiting_sites' else '已归档本批双报告，结论等待独立复核',flush=True)
 
 
 if __name__=='__main__':main()

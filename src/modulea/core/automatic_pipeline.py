@@ -223,6 +223,11 @@ def info(workflow, sid, *, stage=None):
                      if row.get('state') == 'failed'] if not stale and state == 'partial' else []
     startable = bool(supported and not manifest.get('trashed') and manifest.get('analysis_plan_records')
                      and (not refs or stale or failed_stages or retry_prep or state in ('paused', 'failed')))
+    if (not stale and supported and not manifest.get('trashed') and state in ('complete','partial')
+            and intent.get('pocket_policy')!='A06.experimental_sites.1' and value.get('stages',{}).get('A06_INPUT')):
+        startable=True
+    if not stale and state=='paused' and value.get('awaiting_sites'):
+        startable=False
     downloads = []
     if not stale and value.get('report'):
         report_run=value['report'].get('run_id',value['run_id'])
@@ -386,14 +391,11 @@ def start(workflow, sid, expected_input_hash, *, structure_priorities=None):
                   'input_at_start': _input(manifest), 'external_sources': external_sources(manifest),
                   'plan_file': manifest['analysis_plan_records'][-1], 'a00': plan['expected_a00'],
                   'official_request_retries': True,
-                  'a06_exploratory': True,
+                  'a06_exploratory': False,
                   'receptor_path_adapter': True,
-                  'pocket_policy': 'A06.pocket_selection.1',
+                  'pocket_policy': 'A06.experimental_sites.1',
                   'a06_backup':{'version':BACKUP_VERSION,'include_missing':allow_backups,'priorities':preferences},
                   'human_review_written': False, 'created_at': now()}
-        if status.get('retry_preparation'):
-            intent['retry_a06']={'previous_run':status['run_id'],'preparation_run':status['retry_preparation'],
-                                 'scoring_run':manifest['current'].get('A06')}
         path = _folder(workflow, sid, run_id) / 'request.json'
         write_json(path, intent)
         manifest.setdefault(INDEX, []).append(file_record(workflow.location(sid), path, 'automatic_pipeline_request'))
@@ -451,7 +453,7 @@ def _export_a06(workflow, sid, row):
     return links
 
 
-def execute(workflow, sid, run_id, *, tools=None, progress=None):
+def execute(workflow, sid, run_id, *, tools=None, progress=None, site_lock=None):
     """按保存的授权调度科学模块并归档真实可用报告。"""
     from threading import Lock
     from . import automatic_report
@@ -460,7 +462,12 @@ def execute(workflow, sid, run_id, *, tools=None, progress=None):
     manifest = workflow.load(sid)
     ref, intent = _registered(workflow, manifest, run_id)
     value = _state(workflow, intent)
-    if value['state'] in FINAL:
+    if site_lock:
+        require(value['state']=='paused' and value.get('awaiting_sites') and manifest[INDEX][-1]==ref,
+                '本批未在等待口袋审核')
+        intent=dict(intent,pocket_policy=dict(version='A06.experimental_sites.1',lock=site_lock),
+                    receptor_path_adapter=True,official_request_retries=True,a06_exploratory=False)
+    elif value['state'] in FINAL:
         return value
     path = _folder(workflow, sid, run_id) / 'progress.json'
     existing = automatic_report.recover(workflow, manifest, run_id)
@@ -486,7 +493,10 @@ def execute(workflow, sid, run_id, *, tools=None, progress=None):
 
     stages = Stages(workflow, intent, ref, tools=tools, progress=progress, begin=begin)
     retry=intent.get('retry_a06')
-    if retry:
+    if site_lock:
+        run_graph({'A06_PREP':(), 'A06_QUALIFY':('A06_PREP',), 'A06':('A06_QUALIFY',)},stages.run,record)
+        done={stage:value['stages'][stage] for stage in GRAPH}
+    elif retry:
         _,previous_intent=_registered(workflow,manifest,retry['previous_run'])
         prior=_state(workflow,previous_intent)['stages']
         for stage in GRAPH:
@@ -507,18 +517,18 @@ def execute(workflow, sid, run_id, *, tools=None, progress=None):
             if prepared:
                 done['A03'] = _row('A03', 'blocked', '请在 A03 查看仍需核验的疾病基因身份')
                 record(done['A03'])
+    if not site_lock and done['A06_INPUT']['state'] in ACCEPTED:
+        value.update(state='paused',awaiting_sites=True,message_zh='请在 A06 选择策略，核查并冻结结合口袋。',
+                     finished_input=_input(workflow.load(sid)))
+        write_json(path,value,replace=True)
+        return value
+    if site_lock and done['A06']['state'] not in ACCEPTED | {'partial'}:
+        value.update(state='paused',message_zh='对接未完成，请核查冻结批次并重试。',
+                     finished_input=_input(workflow.load(sid)))
+        write_json(path,value,replace=True)
+        return value
     dock=done['A06']
-    supplement=None
-    if intent.get('a06_exploratory') and dock['state']=='partial':
-        from . import automatic_exploratory
-        try:
-            supplement=automatic_exploratory.run(workflow,sid,tools,progress or (lambda _:None))
-        except (ValueError, OSError, KeyError) as error:
-            dock=dict(dock,evidence=[*dock.get('evidence',[]),
-                {'label_zh':'探索补算未发布','text':str(error) or type(error).__name__}])
-        if supplement:
-            dock=automatic_exploratory.stage_row(supplement,dock)
-    if not supplement and intent.get('official_request_retries') and dock.get('counts',{}).get('scored_pairs',0)>0:
+    if intent.get('official_request_retries') and dock.get('counts',{}).get('scored_pairs',0)>0:
         try:
             if progress:progress('正在生成对接热图')
             dock=dict(dock,downloads=_export_a06(workflow,sid,dock))

@@ -12,7 +12,7 @@ from docking_top10_execute import (
     _meeko_settings,
 )
 from docking_reference_ligand import prepare_reference_ligand
-from docking_p2rank import run_twice, _prediction_rows, _residue_keys
+from docking_p2rank import run_twice, structure_method_from_cif, _prediction_rows, _residue_keys
 from science_modules.a06.quality_engine import download_ccd, target_folder
 from science_modules.a06.coverage_geometry import (
     audit,
@@ -149,6 +149,7 @@ def attempt(root, origin, target, round_no, folder, tools, progress, controls=No
                 folder / "p2rank",
                 target["symbol"],
                 root,
+                structure_method=structure_method_from_cif(input_block, spec["source_type"]),
             )
             raw = [
                 _prediction_rows(verified_file(root, r))[0]

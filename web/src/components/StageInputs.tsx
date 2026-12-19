@@ -33,7 +33,8 @@ export default function StageInputs({ studyId, view, onImport }: {
   if (id === 'A05') local.push(['independent-a05','另导入基因做独立富集']);
   if (view.plan_selection_ui) local.push(['plan-selection','受体名单与对接输入']);
   if (view.plan_preparation_ui) local.push(['plan-preparation','核对准备参数']);
-  if (view.automatic_docking) local.push(['module-automatic-docking','对接资料与缺项']);
+  if (id === 'A06' || id === 'A06_PREP') local.push(['a06-pocket-review','结合口袋筛选策略']);
+  if (view.automatic_docking?.connection || view.automatic_docking?.latest) local.push(['module-automatic-docking','原对接资料与缺项']);
   if (view.plan_reports) local.push(['plan-reports','核对报告输入']);
   const sources = id === 'A03_SELECT' ? ['A01','A03'] : view.module.depends_on;
   if (!local.length && !sourcesAvailable.length && !sources.some(source => source !== 'A00')) return null;

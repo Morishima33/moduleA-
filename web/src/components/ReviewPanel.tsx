@@ -150,14 +150,14 @@ export default function ReviewPanel({ studyId, view, onSaved, onStale }: Props) 
 
   if (view.trial_preparation && !view.historical) {
     const prep = view.trial_preparation;
-    return <Box title="本批准备依据"><Alert type={prep.active?'success':'warning'} showIcon message={prep.active?'已沿用本批核查，无需重复确认':'准备关联已失效'} description={prep.active?'本页为扩展试算准备核查，不表示全部受体严格质控通过。':prep.reason_zh}/>
+    return <Box title="原批次准备依据"><Alert type={prep.active?'info':'warning'} showIcon message={prep.active?'已保留旧版准备核查':'准备关联已失效'} description={prep.active?'本记录仅用于原扩展试算。新对接需重新复核结合口袋。':prep.reason_zh}/>
       <p>{prep.reviewer} · {fmtTime(prep.reviewed_at)}</p><PreparationSource info={prep}/><Button type="primary" href={prep.result_url}>{prep.active?'前往已确认A06结果':'查看关联A06版本'}</Button></Box>;
   }
   if (view.module.module_id === 'A06_PREP' && view.trial_handoff?.active && !view.historical) {
     return <Box title="本批结果复核入口">
       <Alert type="info" showIcon message="225 个组合在 A06 结果页复核" description={view.trial_handoff.note_zh}/>
       <Button type="primary" href={view.trial_handoff.review_url}>前往 A06 结果复核</Button>
-      <span className="small">本页保留原严格准备记录，当前批次无需重复确认。</span>
+      <span className="small">本页保留原严格准备记录。新对接需重新复核结合口袋。</span>
     </Box>;
   }
   if (r.review_at_intersection && !view.historical && !r.can_review && !r.already_approved) {
@@ -209,7 +209,8 @@ export default function ReviewPanel({ studyId, view, onSaved, onStale }: Props) 
   // —— 复核表单 ——
   const allowed = new Set(r.allowed_decisions); // 接口允许的决定
   const all: Decision[] = ['approved', 'rejected', 'pending']; // 三个决定的固定顺序
-  const canContinue = r.continue.available; // 是否提供“保存并继续”
+  const reviewPockets = view.module.module_id === 'A06_PREP';
+  const canContinue = r.continue.available && !reviewPockets;
   const waitingForA03Archive = r.parallel_after_approval && decision === 'approved'
     && view.tasks.some(task => task.state === 'queued' || task.state === 'running');
   return (
@@ -264,7 +265,8 @@ export default function ReviewPanel({ studyId, view, onSaved, onStale }: Props) 
         {changeOpen && <Button block type="text" onClick={() => setChangeOpen(false)}>取消更改</Button>}
       </Space>
       <p className="tiny muted" style={{ margin: 0 }}>
-        {planId ? 'A00 通过后开始核验资料。个性化方案的 A01、A02 各自资料就绪即开算，进入 A03 集中核对。' :
+        {reviewPockets ? '保存准备复核决定不会启动对接。请在结合口袋筛选策略中核查位点并确认冻结。' :
+          planId ? 'A00 通过后开始核验资料。个性化方案的 A01、A02 各自资料就绪即开算，进入 A03 集中核对。' :
           waitingForA03Archive ? '请等后台任务归档后，再通过 A03。' :
           canContinue || r.parallel_after_approval ? r.continue.note_zh : r.continue.note_zh ? `本次不提供“保存并继续”。${r.continue.note_zh}` : '本次不提供“保存并继续”。'}
       </p>

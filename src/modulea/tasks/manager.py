@@ -28,6 +28,17 @@ from ..child_environment import child_environment
 from ..config import LEGACY_SRC, Settings
 
 ACTIVE = ("queued", "running")
+def check_site_entry(kind,payload):
+    """保留历史查询和下载，旧执行入口不得产生新的未审核评分。"""
+    from contracts import require
+    blocked={'a06_trial','a06_auto_run','a06_auto_start','a06_resume','a06_plan_scoring',
+             'plan_system_receptor_path_scoring','plan_system_receptor_rescue','plan_system_receptor_rescue_v2',
+             'plan_rescue_worker_io','plan_rescue_worker_io_v2'}
+    require(kind not in blocked and not (kind=='native_a06' and (payload or {}).get('stage')=='score')
+            and (kind!='joint_trial' or (payload or {}).get('site_job')),
+            '请在 A06 或联合试跑中选择策略、审核并冻结结合口袋。')
+
+
 AUTOMATIC_PIPELINE = "plan_automatic_pipeline"
 KINDS = {"a02_scope_review": "保存疾病范围核验", "a02_sources_retry": "重试A02失败来源", "a06_trial": "15×15全覆盖结合能试算","a06_coverage_confirm":"留存已确认可用范围（不计算结合能）","a06_coverage":"扩大受体可用范围技术核查（不计算批量结合能）","a06_quality":"两遍结构准备与质控（不计算批量结合能）","a03_selection":"保存对接成分候选，等待复核","a06_plan":"确认并保存A06两遍方案","a06_candidates": "生成A06两梯队候选名单", "a05_display": "确认并生成A05展示图表", "a04_identity": "确认并应用A04身份补查方案", "continue": "自动推进到下一人工关口", "source_upload": "分库资料上传与校验", "a01_sources": "整理已上传三库资料", "a04_ppi": "计算A04双分支PPI"}
 
@@ -269,6 +280,7 @@ class TaskManager:
         """提交任务。返回 (任务, 是否新建)。同一研究已有活动任务时返回该任务。"""
         if kind not in KINDS:
             raise ValueError("未知任务类型：" + kind)
+        check_site_entry(kind,payload)
         encoded_payload = json.dumps(payload, ensure_ascii=False) if payload is not None else None
         with self._lock:
             self.reconcile_unlocked()
@@ -369,6 +381,8 @@ class TaskManager:
         task = self._raw(task_id)
         if not task or task['kind'] != AUTOMATIC_PIPELINE or task['state'] != 'failed':
             return
+        if 'site_job' in json.loads(task['payload']):
+            return
         from ..core.automatic_pipeline import fail
         from ..core.kernel import Kernel
         try:
@@ -451,7 +465,7 @@ class TaskManager:
                     """, (_now(), '用户取消；已核验的阶段结果保留。', task_id, task['pid'])).rowcount
             if not changed:
                 return self.get(task_id)
-            if task['kind']=='joint_trial':
+            if task['kind']=='joint_trial' or 'site_job' in json.loads(task['payload'] or '{}'):
                 return self.get(task_id)
             from ..core.automatic_pipeline import cancel
             from ..core.kernel import Kernel

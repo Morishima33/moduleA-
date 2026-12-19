@@ -9,6 +9,7 @@ import {fmtTime} from '../lib/format';
 import SystemAcquisitionPanel from '../components/SystemAcquisitionPanel';
 import SystemDiseaseSourcesPanel from '../components/SystemDiseaseSourcesPanel';
 import HistoricalDiseaseSources from '../components/HistoricalDiseaseSources';
+import PocketReview from '../components/PocketReview';
 
 /** 原参数只读展示；不在浏览器重编译方案或计算科学通过与否。 */
 function Parameters({value}:{value:PipelineParameters}){
@@ -42,9 +43,10 @@ export default function SystemPipelinePage({studyId}:{studyId:string}){
  const batch=info?.batches.find(b=>b.batch_id===selected);const disabled=saving||!!info?.busy;
  const operator=author??(priorAuthor?.context===authorContext?priorAuthor.name:'');
  const currentAction=info?.current_action;
+ const scoring=currentAction?.module_id==='A06';
  /** 续做当前研究由服务端选任务；刷新或返回页面只读取进度。 */
  async function resumeCurrent(){
-  if(currentAction?.kind!=='task'||disabled)return;
+  if(currentAction?.kind!=='task'||disabled||scoring)return;
   setSaving(true);setError('');setNotice('');
   try{
    const result=await api.resumeCurrentPipeline(studyId,currentAction.expected_input_hash);
@@ -77,11 +79,12 @@ export default function SystemPipelinePage({studyId}:{studyId:string}){
    <p>{info?.study_label_zh}</p>{info?.purpose_zh&&<div className="small muted">{info.purpose_zh}</div>}</section>
   {error&&<Alert type="error" showIcon message={error} action={<Button onClick={()=>setTick(n=>n+1)}>重新读取</Button>}/>}
   {notice&&<Alert type="success" showIcon message={notice}/>}
+  {info&&<PocketReview key={studyId} studyId={studyId}/>}
   {!info?(!error&&<Skeleton active/>):currentAction?<section className="card stack" aria-label="当前步骤">
    <h2 style={{margin:0}}>{currentAction.title_zh}</h2>
    <p style={{margin:0}}>{currentAction.detail_zh}</p>
    <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
-    {currentAction.kind==='task'&&<Button type="primary" loading={saving} disabled={disabled} onClick={resumeCurrent}>继续计算</Button>}
+    {currentAction.kind==='task'&&!scoring&&<Button type="primary" loading={saving} disabled={disabled} onClick={resumeCurrent}>继续计算</Button>}
     {currentAction.module_id&&<Button type={currentAction.kind==='task'?'default':'primary'}
      href={hrefFor({page:'study',studyId,moduleId:currentAction.module_id})}>打开 {currentAction.module_id}</Button>}
     <Button onClick={()=>app.openTasks(currentAction.task_id)}>查看后台任务</Button>

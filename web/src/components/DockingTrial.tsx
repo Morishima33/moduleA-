@@ -1,8 +1,7 @@
-// 独立15×15试算：只显示服务端事实，集中核查一次；正式科研审批保持独立。
-import {Alert, Button, Checkbox, Collapse, Input, Modal, Progress, Table, Tag, message} from 'antd';
+// 旧版试算只读保留矩阵、已选位点与历史复核记录。
+import {Alert, Button, Collapse, Modal, Progress, Table, Tag} from 'antd';
 import {useEffect, useState} from 'react';
 import type {DockingTrialInfo, TrialReceptor} from '../api/types';
-import {api, errorText} from '../api/client';
 import DockingScoreMatrix from './DockingScoreMatrix';
 import {useApp} from '../lib/appContext';
 
@@ -29,25 +28,15 @@ function Scores({info, heatmap = false}: {info: DockingTrialInfo; heatmap?: bool
 }
 
 /** 结构与处理集中在同一窗口，证据默认折叠，不要求用户判断原子参数。 */
-export default function DockingTrial({studyId, info}: {studyId: string; info: DockingTrialInfo}) {
+export default function DockingTrial({info}: {info: DockingTrialInfo}) {
   const {bumpRefresh} = useApp();
-  const [open, setOpen] = useState(false), [reviewer, setReviewer] = useState('');
-  const [note, setNote] = useState(''), [checked, setChecked] = useState(false);
-  const [busy, setBusy] = useState(false), [error, setError] = useState('');
-  useEffect(() => {setReviewer(info.review?.reviewer || ''); setNote(info.review?.note || '');
-    setChecked(false); setError('');}, [info.trial_id, info.review?.review_id]);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     if (info.state === 'completed' || info.state === 'interrupted') return;
     const timer = window.setInterval(bumpRefresh, 15000);
     return () => window.clearInterval(timer);
   }, [info.trial_id, info.state, bumpRefresh]);
-  async function save(final: boolean) {
-    setBusy(true); setError('');
-    try {
-      const result = await api.saveTrialReview(studyId, {trial_id: info.trial_id, reviewer, note, confirmed: final});
-      message.success(result.message_zh); bumpRefresh(); if (final) setOpen(false);
-    } catch (e) {setError(errorText(e));} finally {setBusy(false);}
-  }
+  /** 按原归档查看来源记录，不再提供采用旧位点的操作。 */
   function evidence(row: TrialReceptor) {
     return <Collapse size="small" items={[{key: 'facts', label: '查看来源、修补和区域证据', children: <>
       <p>{row.processing_zh || row.reason_zh}</p>
@@ -71,14 +60,14 @@ export default function DockingTrial({studyId, info}: {studyId: string; info: Do
     <h3>15×15 结合能试算表</h3><p>{info.note_zh}</p>
     {info.stale && <Alert type="warning" message="上游版本已改变，此试算仅供历史核查，不能作为当前结果。"/>}
     {info.state !== 'completed' ? <>
-      {info.state === 'interrupted' && <Alert type="warning" message="本次运行未完整结束，原文件保留；可在后台任务中重试。"/>}
+      {info.state === 'interrupted' && <Alert type="warning" message="旧版试算未完整结束，原文件已保留。新对接请先复核结合口袋。"/>}
       <Alert type="info" message={info.progress.step_zh}/>
       <Progress percent={Math.round(info.progress.pairs_done / 225 * 100)}/>
       <p>组合 {info.progress.pairs_done}/225；区域 {info.progress.regions_done}/{info.progress.regions_total || '待准备确定'}。</p>
-      <p className="small">日志、取消和失败重试见“后台任务”。完整计算结束前不填入示例分数。</p>
+      <p className="small">可在后台任务中查看原运行日志。</p>
     </> : <>
       <p><Tag color="blue">真实评分 {info.summary?.completed}/225</Tag><Tag>NA {info.summary?.NA}</Tag>
-        <Button type="primary" onClick={() => setOpen(true)}>集中核查试算并保存</Button></p>
+        <Button onClick={() => setOpen(true)}>查看原试算证据</Button></p>
       <h4>重点展示：8×8 热图</h4><Scores info={info} heatmap/>
       <p className="small">红蓝渐变：评分越负红色越深，越不负蓝色越深；NA灰色。完整同批范围：
         {info.matrix?.score_range?.join(' ～ ') || '无有效评分'} kcal/mol。</p>
@@ -86,23 +75,13 @@ export default function DockingTrial({studyId, info}: {studyId: string; info: Do
       <p className="small">{info.matrix?.annotation_legend}</p>
       <p>{info.downloads.map(file => <Button key={file.url} href={file.url}>{file.name}</Button>)}</p>
       {info.review && <Alert type="success" message={info.review.confirmed ?
-        '试算核查已保存；正式科研结果仍独立复核。' : '核查草案已保存，可继续填写。'}/>}
+        '试算核查已保存；正式科研结果仍独立复核。' : '旧版核查草案已保留。'}/>}
     </>}
-    <Modal title="本轮试算集中核查" open={open} onCancel={() => setOpen(false)} width={1150}
-      styles={{body: {maxHeight: '70vh', overflowY: 'auto'}}} footer={<>
-        <Button onClick={() => setOpen(false)}>返回</Button>
-        <Button loading={busy} disabled={!info.enabled} onClick={() => void save(false)}>保存草案</Button>
-        <Button type="primary" loading={busy} disabled={!info.enabled || !checked || !reviewer.trim() || !note.trim()}
-          onClick={() => void save(true)}>保存本轮试算核查</Button></>}>
-      <Alert type="info" message="只核对结构、位点、用途和 NA 原因；本次保存不代替正式 A06 复核。"/>
-      {error && <Alert type="error" message={error}/>}
-      <Table rowKey="target_id" pagination={false} size="small" columns={columns} dataSource={info.receptors}/>
-      <Input aria-label="试算核验人" placeholder="核验人" value={reviewer} onChange={e => setReviewer(e.target.value)}/>
-      <Input.TextArea aria-label="试算核查说明" placeholder="核查说明" value={note} onChange={e => setNote(e.target.value)}/>
-      <p><Button onClick={() => setChecked(true)} disabled={!info.enabled}>勾选汇总核对</Button>
-        <Button onClick={() => setChecked(false)}>取消勾选</Button></p>
-      <Checkbox checked={checked} disabled={!info.enabled} onChange={e => setChecked(e.target.checked)}>
-        已核对本轮结构、位点、处理范围及未完成项，仅保存试算核查</Checkbox>
+    <Modal title="旧版试算核查记录" open={open} onCancel={() => setOpen(false)} width={1150}
+      styles={{body: {maxHeight: '70vh', overflowY: 'auto'}}} footer={<Button onClick={() => setOpen(false)}>返回</Button>}>
+      <Alert type="info" message="仅显示原结构、位点、用途和 NA 原因。新一轮需重新审核结合口袋。"/>
+      <Table rowKey="target_id" pagination={false} size="small" columns={columns} scroll={{x:700}} dataSource={info.receptors}/>
+      {info.review && <p>原核验人 {info.review.reviewer} · {info.review.note}</p>}
     </Modal>
   </section>;
 }
