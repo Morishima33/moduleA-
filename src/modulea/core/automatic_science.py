@@ -250,6 +250,8 @@ class Stages:
                  'retry_from':run['run_id'],'official_request_retries':True,'backup_search':policy}
         if self.intent.get('receptor_path_adapter'):
             request['receptor_path_adapter']=True
+            if self.intent.get('pocket_policy'):
+                request['pocket_policy']=self.intent['pocket_policy']
         preparation=workflow.execute_analysis_plan_system_stage(self.sid,request,tools=self.tools,progress=self.progress)
         return workflow.qualify_analysis_plan_system_preparation(self.sid,{
             'batch_id':batch['batch_id'],'expected_preparation_run_id':preparation['run_id']})['run_id']
@@ -267,6 +269,7 @@ class Stages:
                 binding=self._preparation_binding(workflow,manifest,current)
                 require(binding.get('retry_from')==retry['preparation_run'] and
                         binding.get('backup_search')==self.intent.get('a06_backup') and
+                        binding.get('pocket_policy')==self.intent.get('pocket_policy') and
                         binding.get('receptor_path_adapter')==self.intent.get('receptor_path_adapter'),
                         '已有其他结构准备，停止补算')
                 return self._result(workflow,stage,current['run_id'],reused=True)
@@ -314,6 +317,8 @@ class Stages:
                     request['official_request_retries']=True
                     if self.intent.get('receptor_path_adapter'):
                         request['receptor_path_adapter']=True
+                        if self.intent.get('pocket_policy'):
+                            request['pocket_policy']=self.intent['pocket_policy']
                     if retry and self.intent.get('a06_backup'):
                         request['backup_search']=self.intent['a06_backup']
                 if retry:

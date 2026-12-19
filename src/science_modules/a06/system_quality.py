@@ -19,11 +19,22 @@ def assess(spec,evidence,target,config):
             and identity.get('species')==9606 and identity.get('polymer_type')=='Protein'
             and identity.get('sequence_matches') is True and identity.get('chains')==spec['chains'],'蛋白身份、物种或序列不符')
         require(evidence.get('structure_id')==output['structure_id'],'资格证据不属于所选结构')
+        predicted=evidence.get('predicted_pocket',{})
+        if 'selection' in predicted and predicted['selected_pocket_rank'] is None:
+            from .pocket_selection import describe
+            raise ValueError('没有合格的预测口袋：'+describe(evidence))
         require(evidence.get('pocket_complete') is True and evidence.get('environment_resolved') is True,'口袋不完整或必要环境尚未解决')
         require(evidence.get('receptor_ready') is True,'受体尚未成功准备')
         pocket=evidence.get('pocket',{})
-        require(pocket.get('rank')==1 and isinstance(pocket.get('runs'),list) and len(pocket['runs'])==2
+        selected='selection' in predicted
+        require((selected or pocket.get('rank')==1) and isinstance(pocket.get('runs'),list) and len(pocket['runs'])==2
             and pocket['runs'][0]==pocket['runs'][1] and pocket['runs'][0],'P2Rank首位口袋两次结果不一致或缺证据')
+        if selected:
+            from .pocket_selection import check
+            check(pocket,predicted)
+            require(pocket['pocket_key']==pocket_key(spec,pocket) and len([
+                ref for ref in predicted['files'] if ref.get('role')=='p2rank_prediction'])==2,
+                '预测口袋与结构或两次原始预测不符')
         require(evidence.get('predicted_pocket',{}).get('files') and evidence['predicted_pocket'].get('input_pdb'),
             '预测资格缺少两次原文件或实际输入结构')
         if spec['source_type']=='alphafold':
@@ -32,7 +43,9 @@ def assess(spec,evidence,target,config):
                 and len(data.get('plddt',[]))==spec['sequence_end']-spec['sequence_start']+1,'模型序列范围与置信度记录不符')
             require(data.get('pocket_indices')==pocket.get('mapped_indices'),'置信度残基不属于首位预测口袋')
             output['confidence']=confidence(data);require(output['confidence']['passed'],'AlphaFold口袋置信度未达到项目探索阈值')
-        return dict(output,state='ready',quality='探索',reason_zh='本批系统规则核验首位预测口袋两次一致；无可靠参考配体，RMSD不适用',
+        return dict(output,state='ready',quality='探索',reason_zh=(
+            f"预测口袋 {pocket['rank']} 号，两次结果一致，无参考配体，RMSD 不适用" if selected else
+            '本批系统规则核验首位预测口袋两次一致；无可靠参考配体，RMSD不适用'),
             system_decision={'schema_version':VERSION,'authority_kind':'system_validation','pocket_key':pocket_key(spec,pocket),
                 'human_review_written':False,'basis_zh':'明确批次授权及实际结构/两次原始预测/口袋环境证据'})
     except (ValueError,KeyError,TypeError) as error:return dict(output,reason_zh=str(error))
@@ -47,12 +60,18 @@ def qualify(fact):
         for trace in row['attempts']:
             result=assess(trace['candidate']['spec'],trace['evidence'],original,fact['config'])
             choices.append({'candidate':deepcopy(trace['candidate']),'assessment':result})
-            if result['state']=='ready' and accepted is None:accepted=(trace,result)
+            if result['state']=='ready' and (accepted is None or (
+                    trace['candidate']['spec']['pocket']=='reference' and
+                    'selection' in accepted[0]['evidence'].get('predicted_pocket',{}))):
+                accepted=(trace,result)
         if accepted:
             trace,result=accepted;row.update(state='ready',quality=result['quality'],reason_zh=result['reason_zh'])
             row['system_qualified_attempt']={'candidate':deepcopy(trace['candidate']),'evidence':deepcopy(trace['evidence']),
                 'assessment':deepcopy(result)}
-        else:row.update(state='NA',quality='待核查')
+        else:
+            row.update(state='NA',quality='待核查')
+            if any('selection' in t['evidence'].get('predicted_pocket',{}) for t in row['attempts']):
+                row['reason_zh']='；'.join(t['assessment']['reason_zh'] for t in choices)
         row['system_qualification_attempts']=choices
         decisions.append({'target_id':row['target_id'],'state':row['state'],'quality':row['quality'],
             'reason_zh':row['reason_zh'],'attempt_count':len(choices),'human_review_written':False,'authority_kind':'system_validation'})

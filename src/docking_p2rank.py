@@ -1,4 +1,4 @@
-# P2Rank预测口袋适配器；固定首位口袋并从相邻残基原子范围建立搜索盒。
+# P2Rank预测口袋适配器；旧协议取首位，新协议按证据选择并从相邻残基原子范围建立搜索盒。
 import csv  # 读取P2Rank官方预测表。
 import hashlib  # 核对重复运行和工具包指纹。
 import math  # 检查坐标与尺寸均为有限值。
@@ -71,7 +71,7 @@ def box_from_prediction(pdb_text, prediction_row, padding=5.0):  # 从首位口�
     return {"center": center, "size": size, "padding_angstrom": float(padding), "envelope_atom_count": len(atoms), "adjacent_residue_count": len(keys), "adjacent_residues": [f"{chain}:{residue}" for chain, residue in sorted(keys)], "p2rank_reported_center": reported_center, "box_rule": "adjacent_residue_heavy_atom_envelope_plus_5A_each_side"}  # 返回完整计算依据。
 
 
-def run_twice(tool_dir, pdb_path, output_dir, target, root):  # 重复运行P2Rank并确认首位口袋完全一致。
+def run_twice(tool_dir, pdb_path, output_dir, target, root, *, selector=None):  # 重复运行P2Rank并确认首位口袋完全一致。
     tool_dir = Path(tool_dir).resolve()  # 固定工具目录。
     pdb_path = Path(pdb_path).resolve()  # 固定输入蛋白。
     output_dir = Path(output_dir).resolve()  # 固定本次研究输出目录。
@@ -88,9 +88,27 @@ def run_twice(tool_dir, pdb_path, output_dir, target, root):  # 重复运行P2Ra
         require(completed.returncode == 0, f"P2Rank第{repeat}次运行失败")  # 部分文件不能冒充成功。
         predictions = list(folder.rglob("*_predictions.csv"))  # 官方每个输入生成唯一预测表。
         require(len(predictions) == 1, f"P2Rank第{repeat}次预测表数量不唯一")  # 不按时间选择文件。
+        if selector:
+            runs.append({"prediction_file": predictions[0]})
+            continue
         first = _prediction_rows(predictions[0])[0]  # 固定采用rank=1口袋。
         require(int(first["rank"]) == 1, "P2Rank首行不是排名第一口袋")  # 不接受错序输出。
         runs.append({"prediction_file": predictions[0], "first": first})  # 保存实际路径和首位记录。
+    if selector:
+        refs = [file_record(root, run["prediction_file"], "p2rank_prediction") for run in runs]
+        selected, audit = selector(refs)
+        record = dict(schema_version="A06.p2rank.pocket.2", target=target, p2rank_version=P2RANK_VERSION,
+                      tool_sha256=_sha256(tool_dir / "prank.bat"),
+                      input_pdb=file_record(root, pdb_path, "p2rank_input_pdb"),
+                      selected_pocket_rank=audit["selected_rank"], selection=audit,
+                      repeat_consistent=bool(selected), redocking_status="not_applicable_no_reference_ligand",
+                      files=refs + [file_record(root, output_dir / f"repeat_{i}_execution.json",
+                                                "p2rank_execution") for i in (1, 2)], created_at=now())
+        if selected:
+            record.update(score=float(selected["score"]), probability=float(selected["probability"]),
+                          box=box_from_prediction(pdb_path.read_text("ascii"), selected, 5.0))
+        write_json(output_dir / "pocket.json", record)
+        return record
     keys = ("rank", "score", "probability", "center_x", "center_y", "center_z", "residue_ids")  # 影响口袋和搜索盒的字段必须一致。
     require(all(runs[0]["first"][key] == runs[1]["first"][key] for key in keys), "P2Rank两次运行首位口袋不一致")  # 非确定结果停止。
     pdb_text = pdb_path.read_text(encoding="ascii", errors="strict")  # 使用实际输入结构计算搜索盒。

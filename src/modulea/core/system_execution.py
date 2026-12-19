@@ -375,7 +375,7 @@ def _execute(workflow,sid,body,*,tools=None,progress=None):
     """内部逐阶段真实执行；全自动调度未开放，拒绝未接入阶段和客户端科学覆盖。"""
     fields={'batch_id','stage','expected_current_run_id'}
     require(isinstance(body,dict) and (set(body)==fields or (body.get('stage')=='A06_PREP'
-        and fields<=set(body)<=fields|{'official_request_retries','retry_from','backup_search','receptor_path_adapter'})),
+        and fields<=set(body)<=fields|{'official_request_retries','retry_from','backup_search','receptor_path_adapter','pocket_policy'})),
         '系统阶段请求字段错误')
     safe_id(body['batch_id'],'systembatch');require(body['stage'] in IMPLEMENTED,'系统执行尚未接通该阶段')
     require(body['stage']!='A06','系统评分须使用绑定实际资格准备的专用评分入口')
@@ -397,6 +397,10 @@ def _execute(workflow,sid,body,*,tools=None,progress=None):
             and backup['version']==BACKUP_VERSION and type(backup['include_missing']) is bool,'官方结构补查协议无效')
         checked_preferences(backup['priorities'])
     adapter=body.get('receptor_path_adapter')
+    policy=body.get('pocket_policy')
+    if 'pocket_policy' in body:
+        from science_modules.a06.pocket_selection import POLICY
+        require(adapter is True and policy==POLICY,'预测口袋协议无效')
     if 'receptor_path_adapter' in body:
         require(adapter is True,'受体工具路径适配请求无效')
     parent_modules=dependencies(module,batch.get('foundation_stage'))
@@ -434,7 +438,7 @@ def _execute(workflow,sid,body,*,tools=None,progress=None):
         if batch.get('preparation_protocol')=='A06.system_preparation.3':
             from science_modules.a06.system_preparation_sources import compute
             computed=compute(workflow,m,batch,plan,ref,tools,progress or (lambda _:None),
-                retry_requests=retry_requests,retry_from=retry_from,backup=backup,receptor_path_adapter=adapter)
+                retry_requests=retry_requests,retry_from=retry_from,backup=backup,receptor_path_adapter=adapter,pocket_policy=policy)
         elif batch.get('preparation_protocol')=='A06.system_preparation.2':
             from science_modules.a06.system_preparation_incremental import compute
             computed=compute(workflow,m,batch,plan,ref,tools,progress or (lambda _:None))

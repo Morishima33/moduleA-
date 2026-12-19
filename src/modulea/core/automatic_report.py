@@ -154,6 +154,10 @@ def _details(document, home, results, scratch):
                     continue
                 document.add_heading(label, 2)
                 table(document, entries, columns)
+        if module == 'A06_PREP' and result['tables'].get('pocket_selection'):
+            document.add_heading('A06 预测口袋筛选', 2)
+            document.add_paragraph('每个结构最多比较前五个口袋。两次预测一致且通过结构和环境检查后，优先选有功能位点依据的口袋，再按预测概率和原排名选择。')
+            table(document, result['tables']['pocket_selection'], ['受体','结构','预测口袋（概率）与筛选依据'])
         if module == 'A06' or (module == 'A06_PREP' and not results.get('A06')):
             pairs = result['tables'].get('plan_scoring_pairs' if module == 'A06' else 'planned_pairs', [])
             if pairs:

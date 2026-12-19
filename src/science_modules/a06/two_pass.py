@@ -56,6 +56,10 @@ def assess_attempt(spec,evidence,target,round_no):
             return {**output,"state":"ready","quality":"严格","reason_zh":"当前结构严格质控通过"}
         require(round_no==2,"第一遍必须使用共晶参考配体")
         pocket=evidence.get("pocket",{})
+        if 'selection' in evidence.get('predicted_pocket',{}):
+            from .pocket_selection import check
+            check(pocket,evidence['predicted_pocket'])
+            raise ValueError('预测口袋待系统核验')
         require(pocket.get("rank")==1 and isinstance(pocket.get("runs"),list) and len(pocket["runs"])==2 and pocket["runs"][0]==pocket["runs"][1] and pocket["runs"][0],"P2Rank首位口袋两次结果不一致或缺证据")
         decision=pocket.get("confirmation",{})
         require(decision.get("confirmed") is True and decision.get("pocket_key")==pocket_key(spec,pocket) and all(isinstance(decision.get(k),str) and decision[k].strip() for k in ("reviewer","note")),"预测口袋证据尚未人工确认，或确认绑定已失效")

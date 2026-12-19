@@ -388,6 +388,7 @@ def start(workflow, sid, expected_input_hash, *, structure_priorities=None):
                   'official_request_retries': True,
                   'a06_exploratory': True,
                   'receptor_path_adapter': True,
+                  'pocket_policy': 'A06.pocket_selection.1',
                   'a06_backup':{'version':BACKUP_VERSION,'include_missing':allow_backups,'priorities':preferences},
                   'human_review_written': False, 'created_at': now()}
         if status.get('retry_preparation'):

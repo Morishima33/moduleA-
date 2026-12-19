@@ -33,6 +33,9 @@ def inputs(settings, sid, tid, *, full=False):
                             parameters={**p['parameters'], 'a06.component_count': 2, 'a06.receptor_count': 2}))
     key = fingerprint([VERSION, sid, tid, src['preview_hash'], record['plan_id'], plan, PREFERENCES])
     root = settings.runtime_dir / 'joint_trials' / key
+    if not root.exists():
+        key = fingerprint([key, 'A06.pocket_selection.1'])
+        root = root.parent / key
     return root, w, m, row, plan, result
 
 
@@ -168,7 +171,10 @@ def qualify(root, conn, value, config, binary, progress):
         extra = checkpoint(root, 'control_src', [source, '1Y57_1'], control)['receptors'][0]
         source = dict(source, candidates=source['candidates']+extra['candidates'])
         official_structure_backups.validate(root, source)
-    for trace in value['attempts']:
+    attempts = value['attempts']
+    if any('selection' in t['evidence'].get('predicted_pocket',{}) for t in attempts):
+        attempts = sorted(attempts, key=lambda t: t['candidate']['spec']['pocket']!='reference')
+    for trace in attempts:
         ev = trace['evidence']
         if 'P2Rank' in ev.get('error_zh','') and '运行失败' in ev['error_zh']:
             raise ValueError(ev['error_zh'] + '，请检查 Java 环境后继续')
@@ -201,8 +207,13 @@ def prepare(root, tools, plan, selected, receptors, identities, progress):
         shutil.copyfile(binary,local)
     require(hashlib.sha256(local.read_bytes()).hexdigest()==tool_hash,'Vina 文件已改变')
     binary = local
-    attempt = adapter.receptor_attempt({'receptor_path_adapter': True})
-    run = FunctionType(engine.prepare.__code__, dict(engine.prepare.__globals__, attempt=attempt))
+    from science_modules.a06.pocket_selection import POLICY, replay
+    marker = root/'pocket_policy.json'
+    if not marker.exists() and not (root/'prepared_2.json').exists():
+        write_json(marker, {'policy': POLICY})
+    adaptive = marker.exists()
+    if adaptive:
+        require(read_json(marker)=={'policy':POLICY}, '口袋策略版本不一致')
     results = []
     for i, item in enumerate(selected + receptors):
         ligand = i < len(selected)
@@ -218,12 +229,24 @@ def prepare(root, tools, plan, selected, receptors, identities, progress):
                               lambda folder: recover_structure(root, folder, item, identities, conn))
         progress('准备 ' + (item.get('name') or item['symbol']))
         def compute(folder):
+            binding = {'receptor_path_adapter': True}
+            if adaptive and not ligand:
+                binding['pocket_policy'] = POLICY
+            attempt = adapter.receptor_attempt(binding, conn['files'])
+            run = FunctionType(engine.prepare.__code__, dict(engine.prepare.__globals__, attempt=attempt))
             prepared = run(root, conn, folder, tools, progress, config)[0 if ligand else 1][0]
             if not ligand and any('运行失败' in r['evidence'].get('error_zh','') for r in prepared['attempts']):
                 raise ValueError('结构准备程序运行失败，请检查后台日志后继续')
             return prepared
         name = 'prepared_' + str(i)
-        value = checkpoint(root, name, [conn, config, tool_hash], compute)
+        binding = [conn, config, tool_hash]
+        if adaptive and not ligand:
+            binding.append(POLICY)
+        value = checkpoint(root, name, binding, compute)
+        if adaptive and not ligand:
+            for trace in value['attempts']:
+                if trace['evidence'].get('predicted_pocket'):
+                    replay(root, trace, conn['files'], config['box_padding'])
         if ligand and value['state']=='ready':
             source = conn['compounds'][0]
             value = dict(value, cid=source['cid'], from_structure=bool(source['identity_resolution']['sources'][0].get('derived_from_herb_smiles')))
@@ -318,6 +341,12 @@ def exports(root, label, row, compounds, receptors, scores, summary, issues, a05
     sheet(matrix,headings,rows)
     scored=sum(x['state']=='completed' for x in scores)
     notes=[f"STRING 未唯一匹配 {len(issues)} 项，受体排序仅使用已识别的网络。未改动正式复核。"]
+    from science_modules.a06.pocket_selection import describe
+    for receptor in receptors:
+        for trace in receptor.get('attempts', []):
+            text = describe(trace['evidence'])
+            if text:
+                notes.append(f"{receptor['symbol']} {trace['candidate']['spec']['pdb_id']} 口袋筛选（预测概率）：{text}。")
     for c in compounds:
         if c.get('from_structure'):
             note=f"{c['name']} 按名称未命中。仅测试 HERB 结构式对应的 CID {c['cid']}"

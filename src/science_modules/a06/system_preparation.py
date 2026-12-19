@@ -92,7 +92,7 @@ def prepared_output(workflow,m,batch,record,batch_ref,ref,packet,config,fact_ref
     return inputs,config,summary,tables,[],sources,{'outcome':'success'}
 
 
-def validate_evidence(home,packet,fact,expected_config):
+def validate_evidence(home,packet,fact,expected_config,*,selection_sources=None):
     """保留原第二版完整科学复算；仅工具路径改为真实本批尝试目录。"""
     from .plan_preparation_v2 import assess_plan_attempt
     import subprocess
@@ -141,7 +141,11 @@ def validate_evidence(home,packet,fact,expected_config):
             spec, evidence = trace["candidate"]["spec"], trace["evidence"]
             require(trace["candidate"] in originals[row["target_id"]].get("candidates", []),
                     "受体尝试不属于官方连接候选")
-            if evidence.get("predicted_pocket"):
+            if "selection" in evidence.get("predicted_pocket", {}):
+                from .pocket_selection import replay
+                require(selection_sources is not None and spec["pocket"] == "p2rank", "预测口袋缺少来源")
+                replay(home, trace, selection_sources[row["target_id"]], expected_config["box_padding"])
+            elif evidence.get("predicted_pocket"):
                 from docking_p2rank import _prediction_rows
                 from .plan_quality_engine_v2 import prediction_box
                 predicted = evidence["predicted_pocket"]

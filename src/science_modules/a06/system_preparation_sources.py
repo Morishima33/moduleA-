@@ -30,17 +30,27 @@ def implementation_names(binding):
         names+=BACKUP_CODE_NAMES
     if binding.get('receptor_path_adapter'):
         names+=('science_modules/a06/receptor_cli_paths.py','tool_process_paths.py')
+    if binding.get('pocket_policy'):
+        from .pocket_selection import POLICY
+        require(binding['pocket_policy']==POLICY and binding.get('receptor_path_adapter'), '口袋协议无效')
+        names+=('science_modules/a06/pocket_selection.py','science_modules/a06/system_quality.py')
     return names
 
 
-def receptor_attempt(binding):
+def receptor_attempt(binding, files=None):
     """只替换工具路径入口，保留原准备、质控、参数和日志证据。"""
     if not binding.get('receptor_path_adapter'):
         return legacy.attempt
     from .receptor_cli_paths import prepare
     frozen=legacy.attempt
-    return FunctionType(frozen.__code__,dict(frozen.__globals__,_prepare_receptor_cli=prepare),
+    adapted=FunctionType(frozen.__code__,dict(frozen.__globals__,_prepare_receptor_cli=prepare),
                         frozen.__name__,frozen.__defaults__,frozen.__closure__)
+    if not binding.get('pocket_policy'):
+        return adapted
+    from functools import partial
+    from .pocket_selection import POLICY
+    require(binding['pocket_policy']==POLICY and files is not None, '缺少口袋协议或来源清单')
+    return partial(adapted, selection_files=files)
 
 
 def configuration(plan):
@@ -55,6 +65,16 @@ def reports(packet,compounds,receptors):
     from .compound_sources_v2 import structure_counts
     summary.update(structure_counts(compounds))
     tables['source_diagnostics']=diagnostics(compounds,receptors)
+    from .pocket_selection import describe
+    details=[]
+    for receptor in receptors:
+        for trace in receptor.get('attempts',[]):
+            text=describe(trace['evidence'])
+            if text:
+                details.append({'受体':receptor['symbol'],'结构':trace['candidate']['spec']['pdb_id'],
+                                '预测口袋（概率）与筛选依据':text})
+    if details:
+        tables['pocket_selection']=details
     return summary,tables
 
 
@@ -74,7 +94,7 @@ def evidence(home,folder):
 
 
 def session(w,m,batch,batch_ref,input_ref,packet,config,executable,*,retry_requests=False,retry_from=None,backup=None,
-            receptor_path_adapter=False):
+            receptor_path_adapter=False,pocket_policy=None):
     """固定同批参数、实际工具与全部科学实现，兼容性变化不另起会话掩盖。"""
     from modulea.core import system_preparation_checkpoints_v2 as checkpoints
     home=w.location(m['study_id']);src=Path(__file__).resolve().parents[2]
@@ -87,6 +107,7 @@ def session(w,m,batch,batch_ref,input_ref,packet,config,executable,*,retry_reque
         binding['backup_search']=backup
     if receptor_path_adapter:
         binding['receptor_path_adapter']=True
+    if pocket_policy:binding['pocket_policy']=pocket_policy
     implementation={name:(src/name).read_bytes() for name in implementation_names(binding)}
     binding['implementation_sha256']={name:hashlib.sha256(raw).hexdigest() for name,raw in implementation.items()}
     previous=checkpoints.find_session(w,m,batch_ref,input_ref,binding)
@@ -145,7 +166,7 @@ def prepare_object(w,sid,session_ref,value,kind,index,source_ref,connection,tool
             require(actual==trace['assessment'],'受体已存质控结论与实际证据不同')
         else:
             destination=home/value['folder']/'objects/receptor'/str(index)/'candidate_attempts'/new_id('attempt')
-            result=receptor_attempt(value['binding'])(root,source,row,spec,round_no,destination,runtime,notify,**kwargs)
+            result=receptor_attempt(value['binding'],connection['files'])(root,source,row,spec,round_no,destination,runtime,notify,**kwargs)
             trace={'candidate':deepcopy(row['candidates'][candidate_index]),'evidence':result,
                 'assessment':legacy.assess_plan_attempt(spec,result,row,round_no,value['configuration'])}
             ref,saved=cp.append(w,sid,session_ref,'attempt','receptor',index,trace,evidence(home,destination),[source_ref],candidate_index)
@@ -216,7 +237,7 @@ def _reuse_object(w,sid,session_ref,value,kind,index,records,*,source_only=False
 
 
 def compute(w,m,batch,record,batch_ref,tools,progress,*,retry_requests=False,retry_from=None,backup=None,
-            receptor_path_adapter=False):
+            receptor_path_adapter=False,pocket_policy=None):
     """逐对象即时归档，不等整包；全包发布核查失败时仅复验已登记完整事实。"""
     from modulea.core import system_decisions,system_preparation_checkpoints_v2 as cp
     sid=m['study_id'];home=w.location(sid);input_ref,fixed=system_decisions.current(w,m,batch['batch_id'],'A06_INPUT')
@@ -225,7 +246,7 @@ def compute(w,m,batch,record,batch_ref,tools,progress,*,retry_requests=False,ret
     tools=Path(tools);binary=legacy._version(tools);config=configuration(plan)
     wanted,tool_only,kept=_baseline(w,m,batch_ref,input_ref,retry_from,config,binary,backup) if retry_from else (set(),set(),{})
     session_ref,value=session(w,m,batch,batch_ref,input_ref,packet,config,binary,
-        retry_requests=retry_requests,retry_from=retry_from,backup=backup,receptor_path_adapter=receptor_path_adapter)
+        retry_requests=retry_requests,retry_from=retry_from,backup=backup,receptor_path_adapter=receptor_path_adapter,pocket_policy=pocket_policy)
     for ref in w.load(sid).get(cp.PACKETS,[]):
         saved=cp.read_packet(w,w.load(sid),ref)
         if saved['session_ref']==session_ref:return output(w,m,batch,record,batch_ref,input_ref,packet,config,session_ref,ref,saved['fact'])
@@ -296,6 +317,7 @@ def validator(root,previous):
             and fact['config']==expected_config and fact['input_key']==packet['input_key']
             and fact['batch_file']==run['batch_file'] and fact['system_input_ref']==inputs['system_input_ref']
             and fact['vina_sha256']==session['vina_sha256'],'逐对象准备事实与固定范围不同')
+        selection_sources={}
         sources={'compounds':[],'receptors':[]};prepared={'compounds':[],'receptors':[]};source_files=[]
         records=[(ref,cp.read_object(w,m,ref)) for ref in completed['object_records']]
         for kind,rows in (('compound',packet['compounds']),('receptor',packet['receptors'])):
@@ -307,6 +329,12 @@ def validator(root,previous):
                 sources[key].extend(origin[0][1]['payload'][key]);source_files.extend(origin[0][1]['payload']['files']);prepared[key].append(done[0][1]['payload'])
                 if kind=='receptor':
                     traces=[v['payload'] for ref,v in selected if v['stage']=='attempt']
+                    selection_sources[row['target_id']]=origin[0][1]['payload']['files']
+                    for trace in traces:
+                        pred=trace['evidence'].get('predicted_pocket')
+                        if pred and not session['binding'].get('retry_from'):
+                            require(('selection' in pred)==bool(session['binding'].get('pocket_policy')),
+                                    '预测口袋协议与准备批次不符')
                     require(traces==done[0][1]['payload']['attempts'],'受体完整包尝试不等于实际逐候选检查点')
         require(fingerprint((sources['compounds'],sources['receptors'],source_files,prepared['compounds'],prepared['receptors']))==
             fingerprint((fact['connection']['compounds'],fact['connection']['receptors'],fact['connection']['files'],fact['compounds'],fact['receptors'])),
@@ -322,7 +350,7 @@ def validator(root,previous):
             from .official_structure_backups import validate as validate_backups
             for row in fact['connection']['receptors']:
                 validate_backups(home,row)
-        original.validate_evidence(home,packet,fact,expected_config)
+        original.validate_evidence(home,packet,fact,expected_config,selection_sources=selection_sources)
         expected,rows=reports(packet,fact['compounds'],fact['receptors']);rows['preparation_packet']=[inputs['preparation_fact']]
         require(tables['preparation_packet']==[inputs['preparation_fact']] and fingerprint((summary,tables))==fingerprint((expected,rows)),
             '逐对象准备摘要或NA范围与实际证据不同')

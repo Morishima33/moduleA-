@@ -202,7 +202,7 @@ def download_ccd(code, folder):
     return path
 
 
-def attempt(root, source, row, spec, round_no, folder, tools, progress, box_padding=5.0, vina_parameters=None):
+def attempt(root, source, row, spec, round_no, folder, tools, progress, box_padding=5.0, vina_parameters=None, selection_files=None):
     """一遍只使用该方案独立结构；预测先出证据，不能代签口袋确认。"""
     import gemmi
     folder.mkdir(parents=True, exist_ok=False)
@@ -244,18 +244,28 @@ def attempt(root, source, row, spec, round_no, folder, tools, progress, box_padd
             evidence["reference"] = {k: spec[k] for k in (
                 "reference_code", "reference_chain", "reference_sequence")}
         else:
-            progress("两次预测首位口袋：" + row["symbol"])
+            progress("两次预测口袋：" + row["symbol"])
+            options = {}
+            if selection_files is not None:
+                from .pocket_selection import select
+                options["selector"] = lambda refs: select(root, refs, protein, cif, spec, box_padding, selection_files)
             pdb = _write_text(folder / "prediction_input.pdb", protein, "ascii")
             predicted = run_twice(tools / "environments/p2rank_2.5", pdb,
-                                  folder / "p2rank", row["symbol"], root)
-            raw_rows = [_prediction_rows(verified_file(root, r))[0] for r in
+                                  folder / "p2rank", row["symbol"], root, **options)
+            rank = predicted["selected_pocket_rank"]
+            if rank is None:
+                from .pocket_selection import describe
+                evidence["predicted_pocket"] = predicted
+                raise ValueError("没有合格的预测口袋：" + describe(evidence))
+            raw_rows = [next(item for item in _prediction_rows(verified_file(root, r))
+                             if int(item["rank"]) == rank) for r in
                         predicted["files"] if r["role"] == "p2rank_prediction"]
             from science_modules.a06.two_pass import pocket_key
             shared = {k: raw_rows[0][k] for k in (
                 "rank", "score", "probability", "center_x", "center_y", "center_z", "residue_ids")}
-            require(shared == {k: raw_rows[1][k] for k in shared}, "首位预测证据不一致")
+            require(shared == {k: raw_rows[1][k] for k in shared}, "选定口袋两次预测证据不一致")
             pocket_keys = _residue_keys(shared["residue_ids"])
-            pocket = {"rank": 1, "runs": [shared, shared], "mapped_indices": sorted(
+            pocket = {"rank": rank, "runs": [shared, shared], "mapped_indices": sorted(
                       shared["residue_ids"].split()), "confirmation": {}}
             pocket["pocket_key"] = pocket_key(spec, pocket)
             evidence["pocket"] = pocket
@@ -287,7 +297,10 @@ def attempt(root, source, row, spec, round_no, folder, tools, progress, box_padd
         elif not env["environment_resolved"]:
             evidence["error_zh"] = "搜索盒内伴随组分或复合物环境待核定"
         elif spec["pocket"] == "p2rank":
-            evidence["error_zh"] = "两次首位口袋一致；具体预测证据仍待用户一次集中确认"
+            if selection_files is not None:
+                evidence["error_zh"] = f"已选 {rank} 号口袋，等待系统核验"
+            else:
+                evidence["error_zh"] = "两次首位口袋一致；具体预测证据仍待用户一次集中确认"
     except Exception as error:
         evidence["error_zh"] = str(error)
     evidence["files"] = [file_record(root, p, "quality_evidence") for p in folder.rglob("*")
