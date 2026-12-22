@@ -606,6 +606,14 @@ def run_a01_formal_exclusions(settings, task, manager):
 HANDLERS['a01_formal_exclusions'] = run_a01_formal_exclusions
 
 
+def run_blood_chembl(settings, task, manager):
+    from .blood_chembl import run
+    return run(settings, task, manager)
+
+
+HANDLERS['a01_blood_chembl'] = run_blood_chembl
+
+
 def run_independent_a05(settings, task, manager):
     """从固定上传输入运行传统 A05，只保存独立结果和附件。"""
     from ..core.independent_a05 import execute

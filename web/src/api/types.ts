@@ -715,7 +715,16 @@ export interface BloodStpRow {
     details: { accession: string; symbol: string; probability: number; status: string }[];
   };
 }
+export interface ChemblResult {
+  db:string; model:string; original:number; total:number; added:number; union:number;
+  experimental_components:number; predicted_components:number; experimental:number; predicted:number; overlap:number;
+  experimental_new:number; prediction_only_new:number; activities:number; measurements:number; mapped_outputs:number; model_outputs:number;
+  rows:{index:number; key:string; name:string; cid:string; source:'experiment'|'prediction'; count:number; added:number;
+    details:{gene:string; symbol:string; uniprot:string; target:string; new:boolean; measure?:string; value?:number;
+      assay?:string; activity?:number; document?:string; score?:number}[]}[];
+}
 export interface BloodStp {
+  chembl: ChemblResult|null; chembl_task: Task|null;
   binding: string; revision_id: string; run_id: string; rows: BloodStpRow[]; missing_cids: string[];
   original_gene_count: number; predicted_genes: number | null; added_genes: number | null;
   supplemented_count: number | null;

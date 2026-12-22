@@ -18,4 +18,31 @@ def update(app, req, sid):
         body = req.json()
         require(set(body) == {'binding', 'mode'}, '只需提交核对范围和当前版本')
         blood_stp.prepare(wf, sid, body['binding'], body['mode'])
-    return blood_stp.view(app.kernel.read_workflow(), sid)
+    return panel(app, sid)
+
+
+def panel(app, sid):
+    from ..core import blood_chembl
+    wf = app.kernel.read_workflow()
+    manifest, _, info, _ = blood_stp._view(wf, sid)
+    current = app.tasks.active_for(sid)
+    return dict(info, chembl=blood_chembl.saved(wf, manifest, info),
+                chembl_task=current if current and current['kind'] == blood_chembl.KIND else None)
+
+
+def submit(app, sid, body=None, revision=None):
+    from ..core import blood_chembl
+    wf = app.kernel.read_workflow()
+    manifest, _, info, _ = blood_stp._view(wf, sid)
+    if revision is not None:
+        require(revision == info['revision_id'], '入血证据已更新，请在入血成分区重新启动')
+        body = {'binding':info['binding']}
+    if body != {'binding':info['binding']}:
+        raise ApiError(409, 'STALE_VERSION', '请刷新后核对当前入血清单')
+    require(not blood_chembl.saved(wf, manifest, info), '本批已完成，无需重复计算')
+    require(blood_chembl.candidates(info) or any(r['cid'] in info['missing_cids'] and not r['known']
+                                                for r in info['rows']), '没有符合条件的入血成分')
+    task, created = app.tasks.submit(sid, blood_chembl.KIND, '', body)
+    if not created:
+        raise ApiError(409, 'GATE_BLOCKED', '当前研究有后台任务，请稍后再试')
+    return {'task':task, 'message_zh':app._task_message(task)}

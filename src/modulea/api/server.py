@@ -257,6 +257,7 @@ class App:
             ("GET", rf"/api/v1/studies/{ID}/modules/A04/identity_evidence/{ID}", self.get_identity_evidence),
             ("GET", rf"/api/v1/studies/{ID}/modules/A01/stp", self.get_blood_stp),
             ("POST", rf"/api/v1/studies/{ID}/modules/A01/stp", self.post_blood_stp),
+            ("POST", rf"/api/v1/studies/{ID}/modules/A01/chembl", self.post_blood_chembl),
             ("GET", rf"/api/v1/studies/{ID}/modules/A01/pending-inputs", self.get_a01_pending_inputs),
             ("POST", rf"/api/v1/studies/{ID}/modules/A01/actions/blood-evidence", self.post_a01_blood_evidence),
             ("POST", rf"/api/v1/studies/{ID}/modules/A01/actions/exclude-pending", self.post_a01_exclude_pending),
@@ -1417,8 +1418,12 @@ class App:
         return info
 
     def get_blood_stp(self, req, study_id):
-        from ..core.blood_stp import view
-        return self._json_read(study_id, view, self.kernel.read_workflow(), study_id)
+        from .blood_stp import panel
+        return self._json_read(study_id, panel, self, study_id)
+
+    def post_blood_chembl(self, req, study_id):
+        from .blood_stp import submit
+        return submit(self, study_id, req.json()), 202
 
     def post_blood_stp(self, req, study_id):
         from .blood_stp import update

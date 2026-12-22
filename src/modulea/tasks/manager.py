@@ -77,6 +77,7 @@ KINDS["a06_plan_reviewable_preparation"] = "复验同批资料并生成可人工
 KINDS["a06_plan_scoring"] = "按已批准新方案准备执行Vina评分，结果待独立复核"
 KINDS["a01_plan_acquire"] = "按本方案OB/DL获取A01三库原件（不发布）"
 KINDS["a01_plan_publish"] = "按本方案整理三库及HGNC，结果待独立复核"
+KINDS["a01_blood_chembl"] = "A01 入血成分实验查询与本地靶点预测"
 KINDS["a01_formal_exclusions"] = "核验三库原件并保存 A01 本批明确排除决定"
 KINDS["a05_plan_enrichment"] = "按本方案执行GO/KEGG富集，结果待独立复核"
 KINDS["joint_trial"] = "联合来源分析 · 2×2 独立试跑"

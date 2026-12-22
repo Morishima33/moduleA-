@@ -1,5 +1,5 @@
 // 上传或追溯本批已登记的入血成分证据。
-import { Alert, Button, Table } from 'antd';
+import { Alert, Button, Checkbox, Table } from 'antd';
 import { useRef, useState } from 'react';
 import BloodStpPanel from './BloodStpPanel';
 import { api, errorText } from '../api/client';
@@ -9,6 +9,7 @@ import type { BloodComponentEvidence as Evidence } from '../api/types';
 /** 当前研究可上传证据，历史结果仍显示自己的已登记清单。 */
 export default function BloodComponentEvidence({ evidence, studyId, runId }: { evidence?: Evidence; studyId?: string; runId?: string }) {
   const app = useApp();
+  const [auto,setAuto] = useState(true);
   const fileInput = useRef<HTMLInputElement>(null);
   const [input, setInput] = useState<File>();
   const [busy, setBusy] = useState(false);
@@ -19,6 +20,7 @@ export default function BloodComponentEvidence({ evidence, studyId, runId }: { e
     const body = new FormData();
     body.append('expected_a01', runId);
     body.append('upload', input);
+    if(auto) body.append('auto_chembl','1');
     setBusy(true);
     try {
       const result = await api.uploadA01BloodEvidence(studyId, body);
@@ -37,6 +39,7 @@ export default function BloodComponentEvidence({ evidence, studyId, runId }: { e
       <summary>上传入血成分表</summary>
       <p>Excel 第一行填「入血成分」「文献来源」。可选填「来源库」「来源编号」「PubChem CID」供核对。</p>
       <input ref={fileInput} aria-label="入血成分 Excel" type="file" accept=".xlsx" disabled={busy} onChange={e => setInput(e.target.files?.[0])} />
+      <p><Checkbox checked={auto} disabled={busy} onChange={e=>setAuto(e.target.checked)}>上传后自动补查缺少人类靶点的入血成分（ChEMBL 实验与本地预测）</Checkbox></p>
       <Button disabled={!input} loading={busy} onClick={() => void upload()}>上传证据</Button>
       {status && <Alert showIcon type={status.error ? 'error' : 'success'} message={status.message} />}
     </details>}

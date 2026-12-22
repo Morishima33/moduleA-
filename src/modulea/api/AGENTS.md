@@ -1,5 +1,10 @@
 # api/ — 本机 JSON 接口契约（前端与后端的唯一约定）
 
+## A01 入血成分自动补查
+
+GET `/studies/{sid}/modules/A01/stp` 在原字段外返回 chembl（当前批次的汇总、逐成分证据及基因，没有结果时为 null）和 chembl_task（活动任务或 null）。GET 只读。
+POST `/studies/{sid}/modules/A01/chembl` 只传 binding，返回 task 与 message_zh。上传入血证据可传 auto_chembl=1 接续同一任务。仅查结构明确、缺少人类靶点、尚未导入 STP 的入血结构。核对 ChEMBL 直接人源单蛋白结合测量，余项使用官方模型二分类。保留各次查询和全量模型分数，补充层不改原 A01、A03、复核或审批。模型得分不代表实验确认。
+
 ## A01 入血成分靶点预测
 
 GET `/studies/{sid}/modules/A01/stp` 只读当前 A01 和入血证据。返回 run_id、revision_id、binding、rows、missing_cids、original_gene_count、predicted_genes、added_genes、supplemented_count。未导入时预测统计为 null。rows 按入血条目返回 index、name、cid、key、smiles、known、reason、state（known、blocked、ready、imported）、duplicate_of 和 prediction。默认 missing 仅取 ready。all 可选所有结构合格的入血成分，off 停用，均不改三库和交集。

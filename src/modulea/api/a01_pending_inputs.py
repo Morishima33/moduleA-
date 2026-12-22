@@ -47,6 +47,8 @@ def _pending(app, workflow, study_id):
 def upload(app, req, study_id):
     """按原始字节复用已确认的关联，首次导入保留完整待核原因。"""
     fields, files = req.multipart()
+    auto = fields.pop('auto_chembl', '0')
+    require(auto in ('0','1'), '请选择是否自动补查')
     require(set(fields) == {'expected_a01'} and set(files) == {'upload'}, '请选择用于当前 A01 的一份 Excel')
     source = files['upload']
     require(source['name'].lower().endswith('.xlsx'), '请选择 .xlsx 格式的入血成分表')
@@ -72,7 +74,14 @@ def upload(app, req, study_id):
             return {'message_zh': '同一原件已经归档，保留上次核验结果', 'revision_id': saved['revision_id']}
         break
     revision = blood_component_evidence.register(workflow, study_id, rid, raw, entries, allow_unresolved=True)
-    return {'message_zh': '已保存入血成分证据，核对结果见本页', 'revision_id': revision}
+    response = {'message_zh': '已保存入血成分证据，核对结果见本页', 'revision_id': revision}
+    if auto == '1':
+        from .blood_stp import submit
+        try:
+            response.update(submit(app, study_id, revision=revision))
+        except (ApiError, ValueError) as exc:
+            response['message_zh'] = '证据已保存。自动补查未开始，' + str(exc)
+    return response
 
 
 def exclude_pending(app, req, study_id):

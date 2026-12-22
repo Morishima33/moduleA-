@@ -1,5 +1,6 @@
 // 入血证据独立补充。按需读取，避免 A01 首屏重复核验。
 import { Alert, Button, Checkbox, Modal, Radio, Space, Table } from 'antd';
+import BloodChemblPanel from './BloodChemblPanel';
 import { useState } from 'react';
 import { api, errorText } from '../api/client';
 import type { BloodStp, BloodStpRow } from '../api/types';
@@ -57,9 +58,14 @@ export default function BloodStpPanel({sid,runId,revision}:{sid:string;runId:str
   const pending = rows.filter(r => data?.missing_cids.includes(r.cid) && (mode === 'all' || !r.known));
   const imports = rows.filter(r => r.prediction);
   return <details id="blood-stp" onToggle={e => {
-    if (e.currentTarget.open && !data && !busy && mode !== 'off') void load();
+    if (e.currentTarget.open && !data && !busy) void load();
   }}>
-    <summary>入血成分靶点预测（STP）</summary>
+    <summary>入血成分靶点 · 实验与预测</summary>
+    {busy && <p role="status">正在核对本批原件…</p>}
+    {error && !selected && <Alert type="error" message={error} action={<Button onClick={()=>void load()}>重新读取</Button>} />}
+    {data && <BloodChemblPanel key={data.binding} sid={sid} info={data} reload={()=>load()} />}
+    <details id="manual-stp">
+    <summary>核对清单与手动 STP 补充</summary>
     <Radio.Group value={mode} disabled={busy} onChange={e => {
       setMode(e.target.value);
       setAllRows(false);
@@ -70,11 +76,10 @@ export default function BloodStpPanel({sid,runId,revision}:{sid:string;runId:str
       <Radio value="off">本次不预测</Radio>
     </Radio.Group>
     {mode !== 'off' && <>
-      {busy && <p role="status">正在核对本批原件…</p>}
-      {error && !selected && <Alert type="error" message={error} action={<Button onClick={()=>void load()}>重新读取</Button>} />}
+
       {data && <>
-        <p id="stp-counts">入血 {rows.length} 项 · 已有人类靶点 {rows.filter(r=>r.state==='known').length} 项 · 暂不预测 {rows.filter(r=>r.state==='blocked').length} 项 · 已导入 {imports.length} 项 · 当前待查询 {queue.length} 项</p>
-        <p>三库原有 {data.original_gene_count.toLocaleString()} 个基因。{data.added_genes === null ? '导入后统计新增预测靶点。' :
+        <p id="stp-counts">入血 {rows.length} 项 · 已有人类靶点 {rows.filter(r=>r.state==='known').length} 项 · 暂不预测 {rows.filter(r=>r.state==='blocked').length} 项 · 已导入 {imports.length} 项 · 可手动查 STP {queue.length} 项</p>
+        <p>三库原有 {data.original_gene_count.toLocaleString()} 个基因。{data.added_genes === null ? '尚未导入 STP 文件。' :
           '已补充 '+data.supplemented_count+' 个成分，预测基因 '+data.predicted_genes+' 个，三库以外 '+data.added_genes+' 个。'}预测结果单列，不改三库和交集。</p>
         <Space wrap>
           {!!pending.length && <Button disabled={busy} onClick={()=>void load({binding:data.binding,mode})}>核对 PubChem 结构（{pending.length} 项）</Button>}
@@ -105,6 +110,7 @@ export default function BloodStpPanel({sid,runId,revision}:{sid:string;runId:str
           ]} />
       </>}
     </>}
+    </details>
     <Modal title={'导入 STP 结果 · '+(selected?.name??'')} open={!!selected} okText="保存预测结果" cancelText="取消"
       onOk={upload} confirmLoading={busy} okButtonProps={{disabled:!confirmed||!file}} onCancel={()=>{if(!busy){setSelected(undefined);setError('');}}}>
       <p>CID {selected?.cid} · {selected?.key}</p>
