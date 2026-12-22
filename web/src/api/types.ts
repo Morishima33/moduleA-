@@ -706,6 +706,21 @@ export interface SystemReceptorSelectionInfo {
     degree: number; bc?: number; cc?: number; mean_rank?: number}[];
   message_zh: string; scope_note_zh: string;
 }
+export interface BloodStpRow {
+  index: number; name: string; cid: string; key: string; smiles: string;
+  known: number; reason: string; source: string; duplicate_of: number | null;
+  state: 'known' | 'blocked' | 'ready' | 'imported';
+  prediction: null | {
+    genes: Record<string, string>; zero: number; unresolved: number;
+    details: { accession: string; symbol: string; probability: number; status: string }[];
+  };
+}
+export interface BloodStp {
+  binding: string; revision_id: string; run_id: string; rows: BloodStpRow[]; missing_cids: string[];
+  original_gene_count: number; predicted_genes: number | null; added_genes: number | null;
+  supplemented_count: number | null;
+}
+
 export interface BloodComponentEvidence {
   revision_id: string;
   a01_run_id: string;

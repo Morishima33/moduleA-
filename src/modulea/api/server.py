@@ -255,6 +255,8 @@ class App:
             ("POST", rf"/api/v1/studies/{ID}/modules/{ID}/actions/identity_plan", self.post_identity_plan),
             ("POST", rf"/api/v1/studies/{ID}/modules/{ID}/actions/display_confirmation", self.post_display_confirmation),
             ("GET", rf"/api/v1/studies/{ID}/modules/A04/identity_evidence/{ID}", self.get_identity_evidence),
+            ("GET", rf"/api/v1/studies/{ID}/modules/A01/stp", self.get_blood_stp),
+            ("POST", rf"/api/v1/studies/{ID}/modules/A01/stp", self.post_blood_stp),
             ("GET", rf"/api/v1/studies/{ID}/modules/A01/pending-inputs", self.get_a01_pending_inputs),
             ("POST", rf"/api/v1/studies/{ID}/modules/A01/actions/blood-evidence", self.post_a01_blood_evidence),
             ("POST", rf"/api/v1/studies/{ID}/modules/A01/actions/exclude-pending", self.post_a01_exclude_pending),
@@ -1413,6 +1415,14 @@ class App:
         if any(body.get(k, "") != info[k] for k in ("expected_a00", "expected_run", "expected_staging")):
             raise ApiError(409, "STALE_VERSION", "研究或资料版本已改变，请刷新后重新提交")
         return info
+
+    def get_blood_stp(self, req, study_id):
+        from ..core.blood_stp import view
+        return self._json_read(study_id, view, self.kernel.read_workflow(), study_id)
+
+    def post_blood_stp(self, req, study_id):
+        from .blood_stp import update
+        return update(self, req, study_id)
 
     def get_a01_pending_inputs(self, req, study_id):
         from .a01_pending_inputs import pending

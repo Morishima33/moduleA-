@@ -1,6 +1,7 @@
 // 上传或追溯本批已登记的入血成分证据。
 import { Alert, Button, Table } from 'antd';
 import { useRef, useState } from 'react';
+import BloodStpPanel from './BloodStpPanel';
 import { api, errorText } from '../api/client';
 import { useApp } from '../lib/appContext';
 import type { BloodComponentEvidence as Evidence } from '../api/types';
@@ -41,6 +42,7 @@ export default function BloodComponentEvidence({ evidence, studyId, runId }: { e
     </details>}
     {evidence && <>
     <p>已关联 {evidence.linked_count} 项 · 新增候选 {evidence.added_count} 项 · 待核 {evidence.pending_count ?? 0} 项</p>
+    {studyId && runId && <BloodStpPanel key={evidence.revision_id} sid={studyId} runId={runId} revision={evidence.revision_id} />}
     <details>
       <summary>查看成分和来源</summary>
       <Table rowKey="index" size="small" dataSource={evidence.entries} pagination={{ defaultPageSize: 10 }} scroll={{ x: 760 }} columns={[

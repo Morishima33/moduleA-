@@ -140,6 +140,9 @@ export const api = {
   requestA02ScopeBatch: (sid: string, expected_input_hash: string) =>
     request<{ task: Task; message_zh: string }>('POST', `/studies/${sid}/analysis-plan/a02-scope-batch`, { expected_input_hash }),
 
+  bloodStp: (sid: string) => request<import('./types').BloodStp>('GET', `/studies/${sid}/modules/A01/stp`),
+  updateBloodStp: (sid: string, body: FormData | {binding: string; mode: string}) =>
+    request<import('./types').BloodStp>('POST', `/studies/${sid}/modules/A01/stp`, body),
   a01PendingInputs: (sid: string) => request<import('./types').A01PendingInputsInfo>('GET', `/studies/${sid}/modules/A01/pending-inputs`),
   uploadA01BloodEvidence: (sid: string, body: FormData) =>
     request<{ revision_id: string; message_zh: string }>('POST', `/studies/${sid}/modules/A01/actions/blood-evidence`, body),

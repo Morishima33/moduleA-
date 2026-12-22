@@ -1,5 +1,10 @@
 # api/ — 本机 JSON 接口契约（前端与后端的唯一约定）
 
+## A01 入血成分靶点预测
+
+GET `/studies/{sid}/modules/A01/stp` 只读当前 A01 和入血证据。返回 run_id、revision_id、binding、rows、missing_cids、original_gene_count、predicted_genes、added_genes、supplemented_count。未导入时预测统计为 null。rows 按入血条目返回 index、name、cid、key、smiles、known、reason、state（known、blocked、ready、imported）、duplicate_of 和 prediction。默认 missing 仅取 ready。all 可选所有结构合格的入血成分，off 停用，均不改三库和交集。
+POST 同路径 JSON {binding, mode} 只按缺失的公开 CID 核对 PubChem，保存结构原件。POST 同路径 multipart 传 binding、mode、key、confirmed=human_and_structure、upload（当前结构的人源 SwissTargetPrediction CSV）。校验入血版本、结构、范围、原件和 HGNC 映射，独立归档。两个写接口返回更新后的同一视图。不自动访问 STP。
+
 ## A06 结合口袋审核
 
 GET `/studies/{sid}/analysis-plan/pocket-review` 返回本次策略和审核状态。独立试跑附单值 trial_id。state 为 waiting、ready、running、review、frozen、completed、historical 或 failed。返回 historical、reason_zh、context_hash、strategies、review_hash、can_freeze、choices、required_choices、counts、rows。counts 按唯一蛋白统计 total、a、b、insufficient、quality、included、excluded 和预计组合 pairs。rows 逐位点给出蛋白、结构链、实验来源、文献、残基映射和重叠、预测概率、结构质控、策略、入排及原因。证据只针对位点。历史结果按原规则保留，须重新核验才可用于新对接。
