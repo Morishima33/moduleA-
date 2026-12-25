@@ -261,7 +261,7 @@ def score(root, compounds, receptors, config, binary, plan, progress, *, site_lo
     if any(c['state']=='ready' for c in compounds) and any(r['state']=='ready' for r in receptors):
         require(site_lock and all(r.get('freeze')==site_lock for r in receptors),'评分前必须冻结结合口袋')
         frozen=read_json(verified_file(root,site_lock))
-        require(frozen['version']=='A06.experimental_sites.1','未核查口袋版本')
+        require(frozen['version'] in ('A06.experimental_sites.1','A06.layered_docking.1'),'未核查口袋版本')
         for receptor in receptors:
             selected=frozen['pockets'].get(receptor['target_id'])
             require(selected==receptor.get('accepted') and (selected is not None)==(receptor['state']=='ready'),
@@ -272,6 +272,22 @@ def score(root, compounds, receptors, config, binary, plan, progress, *, site_lo
     from .plan_scoring import configuration
     settings = configuration(dict(parameters=config['vina_parameters'], packet=dict(analysis_parameter_hash=plan['parameter_hash']),
                                   source=dict(config_hash=fingerprint(config))))
+    if site_lock and read_json(verified_file(root,site_lock))['version']=='A06.layered_docking.1':
+        from science_modules.a06 import layer_runner
+        planned=[dict(compound='CID '+str(c['cid']) if c.get('from_structure') else c['name'],
+                      receptor=r['symbol'],quality=r['quality'],score=None,
+                      state='ready' if c['state']==r['state']=='ready' else 'NA',
+                      compound_id=c['compound_id'],target_id=r['target_id'],
+                      reason_zh='；'.join(x['reason_zh'] for x in (c,r) if x['state']!='ready'))
+                 for c in compounds for r in receptors]
+        folder=verified_file(root,site_lock).parent
+        def active():
+            require(read_json(root/'sites/current.json')['lock']==site_lock,'试跑口袋已改变')
+        rows=layer_runner.run(root,folder/'scores',compounds,receptors,planned,settings,binary,progress,active)
+        for row in rows:
+            if 'audit' in row:
+                row['reason_zh']=row['audit']['grade']+' '+row['reason_zh']
+        return rows
     scores = []
     for c in compounds:
         for r in receptors:
@@ -308,6 +324,8 @@ def reviewed_result(root):
     if not path.exists():
         return None
     state=read_json(path)
+    while state.get('previous'):
+        state=read_json(verified_file(root,state['previous']))
     if state.get('state')!='completed':
         return None
     folder=verified_file(root,state['lock']).parent
@@ -361,6 +379,11 @@ def exports(root, label, row, compounds, receptors, scores, summary, issues, a05
     sheet(matrix,headings,rows)
     scored=sum(x['state']=='completed' for x in scores)
     notes=[f"STRING 未唯一匹配 {len(issues)} 项，受体排序仅使用已识别的网络。未改动正式复核。"]
+    if any('audit' in r for r in scores):
+        from science_modules.a06.layered import statistics
+        stat=statistics(scores,compounds,receptors,{})[0]
+        notes.append('独立成分（评分 < −6 / < −8 kcal/mol）：'
+                     f"A/B {stat['ab6']}/{stat['ab8']}，含 C {stat['abc6']}/{stat['abc8']}，含 C* {stat['all6']}/{stat['all8']}。")
     from science_modules.a06.pocket_selection import describe
     if any('freeze' in receptor for receptor in receptors):
         notes.append('实验依据只支持位点定位，未证明本次成分与受体结合。各成分使用同一预先冻结的受体口袋。')

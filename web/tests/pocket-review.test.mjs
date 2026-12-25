@@ -106,3 +106,12 @@ test('正式和独立试跑分别绑定版本，冻结只提交复核版本与�
     }
   }
 });
+
+const {countHits}=await server.ssrLoadModule('/src/components/LayerMatrix.tsx');
+test('按母体去重、严格小于阈值、D 和 NA 不纳入',()=>{
+  const rows=[['one','A',-8],['one','B',-7],['other','C*',-8.001],['skip','D',-10],['na','NA',null],['equal','A',-6]]
+    .map(([parent,grade,score])=>({parent,grade,score}));
+  assert.equal(countHits(rows,['A','B'],-6),1);
+  assert.equal(countHits(rows,['A','B'],-8),0);
+  assert.equal(countHits(rows,['A','B','C','C*'],-8),1);
+});

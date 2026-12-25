@@ -860,6 +860,7 @@ export interface PocketRow {
   mean_plddt: number | null;
   min_plddt: number | null;
   max_pae: number | null;
+  structure_grade?:string;
   overlap: {
     experimental: number;
     predicted: number;
@@ -877,7 +878,17 @@ export interface PocketRow {
 }
 
 /** 研究正式批次和联合试跑共用审核视图，后者另外绑定独立富集任务。 */
+export type DockingMode = 'strict' | 'standard' | 'extended';
+export interface LayerPair {
+  compound:string; compound_id:string; parent:string; symbol:string; target_id:string;
+  score:number|null; grade:string; layer:DockingMode|null; reason:string; structure_grade?:string;
+  attempts?:number; site_grade?:string; pose_grade:string; contacts:string[]; expanded:boolean;
+}
 export interface PocketReviewInfo {
+  compound_count?:number; extendable?:boolean; supplement?:boolean; fixed_choices?:Record<string,string>;
+  layered_version?:string; mode?:DockingMode; job?:string; paused?:boolean; active?:boolean;
+  pathways?:Record<string,string[]>;
+  live?:{items:LayerPair[]; total:number; done:number; workers:number; reused:number; remaining_s:number|null};
   state: 'waiting' | 'ready' | 'running' | 'review' | 'frozen' | 'completed' | 'historical' | 'failed';
   historical: boolean;
   reason_zh: string;
@@ -893,7 +904,7 @@ export interface PocketReviewInfo {
 
 /** 冻结只提交已核查版本及人工选择，不传科学参数或客户端的判断。 */
 export type PocketRequest = { context_hash: string; trial_id?: string } & (
-  { action: 'prepare'; strategies: PocketStrategy[] } |
+  { action: 'prepare'; strategies: PocketStrategy[]; mode?:DockingMode; previous_job?:string } |
   { action: 'freeze'; review_hash: string; choices: Record<string, string> }
 );
 

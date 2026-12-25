@@ -233,6 +233,9 @@ class Stages:
 
     def _backup_after_qualification(self,workflow,manifest,run,batch):
         """原资格仍缺受体时，在当前后台任务内补查一次，再决定哪些组合可评分。"""
+        if isinstance(self.intent.get('pocket_policy'),dict):
+            # 位点已冻结，缺项不能在评分阶段更换受体。
+            return None
         policy=self.intent.get('a06_backup')
         if not (self.tools and policy and policy['include_missing']) or self.intent.get('retry_a06'):
             return None

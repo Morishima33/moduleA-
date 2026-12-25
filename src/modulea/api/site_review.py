@@ -28,6 +28,9 @@ def route(app,req,sid,writing=False):
             require(created,'本研究有任务在运行，请稍后再试')
             return dict(task=task),202
         with _guard:
+            if body.get('action') in ('pause','resume'):
+                require(app.tasks.active_for(sid),'当前无运行任务')
+                return model.control(ctx,body)
             require(not app.tasks.active_for(sid),'请等待本研究当前任务完成')
             return model.request(ctx,body,submit)
     except ContractError as error:

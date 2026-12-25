@@ -35,7 +35,10 @@ def implementation_names(binding):
         value=binding['pocket_policy']
         if isinstance(value,dict):
             from .site_policy import VERSION as site_version
-            require(value['version']==site_version and binding.get('receptor_path_adapter'),'实验口袋协议无效')
+            from .layered import VERSION as layered_version
+            if value['version']==layered_version:
+                names+=tuple('science_modules/a06/'+n+'.py' for n in ('layered','pure_sites','layer_cache','layer_runner'))
+            require(value['version'] in (site_version,layered_version) and binding.get('receptor_path_adapter'),'实验口袋协议无效')
             names+=BACKUP_CODE_NAMES+tuple('science_modules/a06/'+n+'.py' for n in ('site_screen','site_policy','site_evidence','site_transfer','coverage_sources'))
         else:
             require(value==POLICY and binding.get('receptor_path_adapter'), '口袋协议无效')
@@ -146,11 +149,21 @@ def connect_object(w,sid,session_ref,value,packet,kind,index,progress,*,old_sour
         attempted={(c['spec']['pdb_id'],c['spec']['chains'][0]) for c in (old_source or {}).get('candidates',[])}
         options.update(backup_options=preferences,backup_only=bool(attempted or preferences) and old_source is not None,
                        backup_skip=attempted)
-    connection=legacy.connect(home,subset,folder,progress,**options);connection['id']=value['session_id']
+    from .layer_cache import snapshot
+    policy=value['binding'].get('pocket_policy')
+    if kind=='compound' and isinstance(policy,dict) and policy['version']=='A06.layered_docking.1':
+        item=subset['compounds'][0]
+        connection,files=snapshot(home,'source',[item,identities[item['compound_id']],options],
+            lambda:(legacy.connect(home,subset,folder,progress,**options),folder),
+            lambda obj:obj['compounds'][0]['state']=='connected',progress)
+    else:
+        connection=legacy.connect(home,subset,folder,progress,**options)
+        files=evidence(home,folder)
+    connection['id']=value['session_id']
     require(len(connection[key])==1 and not connection['receptors' if kind=='compound' else 'compounds'],'单对象来源改变了固定范围')
     if kind=='compound':
         connection[key][0]['original_sources']=deepcopy(identities[packet['compounds'][index]['compound_id']])
-    return cp.append(w,sid,session_ref,'source',kind,index,connection,evidence(home,folder))
+    return cp.append(w,sid,session_ref,'source',kind,index,connection,files)
 
 
 def prepare_object(w,sid,session_ref,value,kind,index,source_ref,connection,tools,progress):
@@ -179,8 +192,16 @@ def prepare_object(w,sid,session_ref,value,kind,index,source_ref,connection,tool
             progress('已保存受体候选尝试：'+row['target_id']+' / '+str(candidate_index+1))
         attempt_refs.append(ref);return deepcopy(trace['evidence'])
     calculate=FunctionType(legacy.prepare.__code__,dict(vars(legacy),attempt=attempt),legacy.prepare.__name__)
-    compounds,receptors=calculate(home,connection,folder,tools,progress,value['configuration'])
-    rows=compounds if kind=='compound' else receptors
+    policy=value['binding'].get('pocket_policy')
+    if kind=='compound' and isinstance(policy,dict) and policy['version']=='A06.layered_docking.1':
+        from .layer_cache import snapshot,tool_signature
+        rows,files=snapshot(home,'ligand',[connection['compounds'],tool_signature(tools,ligand=True)],
+            lambda:(calculate(home,connection,folder,tools,progress,value['configuration'])[0],folder),
+            lambda obj:obj[0]['state']=='ready',progress)
+    else:
+        compounds,receptors=calculate(home,connection,folder,tools,progress,value['configuration'])
+        rows=compounds if kind=='compound' else receptors
+        files=evidence(home,folder)
     if kind=='compound':rows[0]['original_sources']=deepcopy(connection['compounds'][0]['original_sources'])
     if kind=='compound' and rows[0]['state']=='NA':
         source=connection['compounds'][0]
@@ -190,7 +211,7 @@ def prepare_object(w,sid,session_ref,value,kind,index,source_ref,connection,tool
         source=connection['receptors'][0]
         rows[0].update({key:source[key] for key in ('failure_stage','failure_code','retryable') if key in source})
     require(len(rows)==1,'单对象准备未返回原固定对象')
-    return cp.append(w,sid,session_ref,'preparation',kind,index,rows[0],evidence(home,folder),[source_ref,*attempt_refs])
+    return cp.append(w,sid,session_ref,'preparation',kind,index,rows[0],files,[source_ref,*attempt_refs])
 
 
 def _baseline(w,m,batch_ref,input_ref,retry_from,config,binary,backup=None):

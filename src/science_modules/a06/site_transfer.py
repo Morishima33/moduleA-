@@ -6,13 +6,18 @@ from . import site_evidence as evidence
 
 def mapped_site(home,origin,site,record):
     """只允许明确的功能位点。拒绝把未通过重对接或缺少伙伴的复合物降级转移。"""
-    import gemmi
-    from math import isfinite
     require(site['eligible'] and site['grade']=='B' and site['critical_positions']
             and not site['ligand'],'仅转移独立实验功能位点')
+    cif,mapped,residues,start,end,accession=verified_model(home,origin,record)
+    return transfer(cif,mapped,residues,start,end,accession,site)
+
+
+def verified_model(home,origin,record):
+    import gemmi
+    from math import isfinite
     spec=origin['spec']
     accession=record['primaryAccession']
-    require(accession==spec['uniprot']==site['uniprot'] and record['organism']['taxonId']==9606,
+    require(accession==spec['uniprot'] and record['organism']['taxonId']==9606,
             '预测结构与实验依据的蛋白不一致')
     for f in origin['files']:
         verified_file(home,f)
@@ -36,6 +41,12 @@ def mapped_site(home,origin,site,record):
     pae=next(f for f in origin['files'] if f['path'].endswith('/pae.json'))
     require(origin['confidence']==dict(plddt=ca,pae=read_json(verified_file(home,pae))[0]['predicted_aligned_error']),
             '模型置信度与原件不同')
+    return cif,mapped,residues,start,end,accession
+
+
+def transfer(cif,mapped,residues,start,end,accession,site):
+    from math import isfinite
+    require(accession==site['uniprot'],'转移位点蛋白身份不一致')
     residues_out=[]
     keys=[]
     for old in site['residues']:

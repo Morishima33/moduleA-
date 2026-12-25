@@ -270,6 +270,61 @@ class StructureTests(TestCase):
             _, checked = screen.verified(home, ref, 'test', cfg, [item], binary)
             self.assertEqual(checked[0]['state'], 'ready')
             self.assertEqual(checked[0]['accepted']['grade'], 'B')
+            from science_modules.a06 import layered
+            for mode in layered.MODES:
+                with patch('science_modules.a06.receptor_cli_paths.prepare', return_value=binary):
+                    rows,proofs=screen.screen(home,home/mode,None,cfg,conn,strategies,lambda x:None,mode)
+                request=dict(version=layered.VERSION,mode=mode,strategies=strategies,context_hash='context')
+                report=dict(request,rules=layered.rules(mode),request=save(mode+'req',request),
+                            input_key='test',config=cfg,rows=rows,compound_count=2,files=[],
+                            objects=[dict(connection=conn,proofs=proofs)],vina_sha256=sha256(binary.read_bytes()).hexdigest())
+                lock=dict(policy.seal(report,{}),report=save(mode+'review',report),context_hash='context')
+                _,checked=screen.verified(home,save(mode+'freeze',lock),'test',cfg,[item],binary)
+                self.assertEqual(checked[0]['accepted']['layer'],'strict')
+                self.assertTrue(checked[0]['accepted']['geometry']['residues'])
+
+    def test_prediction_freeze_replay(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from science_modules.a06 import layered,site_policy as policy,site_screen as screen
+        from storage import file_record,write_json
+
+        with TemporaryDirectory() as d:
+            home=Path(d)
+            def save(name,data):
+                f=home/(name+'.json')
+                write_json(f,data)
+                return file_record(home,f,name)
+            raw=save('annotation',self.data)
+            req=save('automatic_source_request',dict(
+                url='https://rest.uniprot.org/uniprotkb/TEST.json',state='success',file=raw))
+            cif=home/'example.cif'
+            cif.write_text(CIF.replace('B 6 1 0 1 20','B 6 1 1 1 20'),encoding='ascii')
+            source=dict(self.candidate,cif=file_record(home,cif,'cif'))
+            item=dict(target_id='T',symbol='TEST',uniprot='TEST')
+            conn=dict(files=[raw,req,source['cif']],receptors=[dict(item,candidates=[source])])
+            binary=home/'synthetic'
+            binary.write_bytes(b'fixture')
+            cfg=dict(box_padding=5.)
+            def predict(tools,pdb,folder,root,method):
+                return dict(input_pdb=file_record(root,pdb,'source'))
+            predicted=dict(residue_ids='A_99 A_99B',center_x='3.5',center_y='1',center_z='0',score='1',probability='0.5')
+            with patch.object(screen,'predictions',return_value=[(2,predicted)]),patch(
+                    'docking_p2rank.predict_files',side_effect=predict),patch(
+                    'science_modules.a06.coverage_sources.alphafold',side_effect=OSError('offline')),patch(
+                    'science_modules.a06.receptor_cli_paths.prepare',return_value=binary):
+                rows,proofs=screen.screen(home,home/'work',home,cfg,conn,['experimental'],lambda x:None,'standard')
+                request=dict(version=layered.VERSION,mode='standard',strategies=['experimental'],context_hash='context')
+                report=dict(request,rules=layered.rules('standard'),request=save('req',request),
+                            input_key='test',config=cfg,rows=rows,compound_count=2,files=[],
+                            objects=[dict(connection=conn,proofs=proofs)],vina_sha256=sha256(binary.read_bytes()).hexdigest())
+                self.assertTrue(any(r.get('pure') and r['quality_ok'] for r in rows),[r['issue'] for r in rows])
+                lock=dict(policy.seal(report,{}),report=save('review',report),context_hash='context')
+                _,checked=screen.verified(home,save('freeze',lock),'test',cfg,[item],binary)
+                self.assertEqual(checked[0]['accepted']['grade'],'C')
+                self.assertEqual(checked[0]['accepted']['rank'],2)
 
     def test_no_implicit_downgrade_or_merging_of_unrelated_papers(self):
         self.data = record()

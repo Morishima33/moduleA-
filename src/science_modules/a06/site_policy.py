@@ -1,4 +1,5 @@
 """A06 只用评分前证据，不接收候选成分的结合能。"""
+from . import layered
 from copy import deepcopy
 from math import isfinite
 from contracts import fingerprint, require
@@ -70,7 +71,7 @@ def order(row):
             row['rank'] or 0, row['structure_id'], row['id'])
 
 
-def summarize(rows, options, compound_count, choices=None):
+def summarize(rows, options, compound_count, choices=None, *, mode=None):
     """同靶点先去重再选择。不同实验位点由研究者判断。"""
     options = strategies(options)
     rows = deepcopy(rows)
@@ -79,14 +80,14 @@ def summarize(rows, options, compound_count, choices=None):
     groups, required, chosen = {}, [], {}
     accessions={}
     for r in rows:
-        if r.get('uniprot') and r['supported']:
+        if r.get('uniprot') and (r['supported'] or (mode and r.get('pure') and r['quality_ok'])):
             require(accessions.setdefault(r['uniprot'],r['target_id'])==r['target_id'],
                     '同一 UniProt 匹配不同基因，请先核实蛋白身份')
     for row in rows:
         available = groups.setdefault(row['target_id'], {})
-        error = gate(row, options)
+        error = layered.prediction_gate(row,mode) if mode and row.get('pure') else gate(row, options)
         row.update(eligible=False, included=False, reason_zh=error)
-        if row['rank'] is not None:
+        if row['rank'] is not None and not row.get('pure'):
             hit=row['overlap']
             if (hit['count']<2 or not row['spatial'] or hit['critical'] is False
                     or (hit['coverage'] or 0)<.5):
@@ -99,10 +100,20 @@ def summarize(rows, options, compound_count, choices=None):
     for target, group in groups.items():
         finalists = []
         for same in group.values():
-            same.sort(key=order)
+            same.sort(key=lambda r: (r.get('pure',False),r.get('structure_grade','Q1'),order(r)))
             finalists.append(same[0])
             for r in same[1:]:
                 r['reason_zh'] = '同一实验位点已保留更优的结构或路线'
+        if mode and finalists:
+            experimental=[r for r in finalists if not r.get('pure')]
+            if experimental:
+                finalists=experimental
+            else:
+                finalists.sort(key=lambda r:(r['structure_grade']!='Q1', -(r['mean_plddt'] or 0),
+                    -r['probability'], r['rank'], r['id']))
+                for other in finalists[1:]:
+                    other.update(reason_zh='已优先选择质量或概率更高的预测口袋')
+                finalists=finalists[:1]
         if not finalists:
             continue
         if len(finalists) > 1:
@@ -128,16 +139,20 @@ def summarize(rows, options, compound_count, choices=None):
 
 def seal(report, choices):
     """每个蛋白只绑定一份受体文件和搜索盒。"""
-    require(report['version']==VERSION, '口袋审核版本已改变')
-    summary = summarize(report['rows'], report['strategies'], report['compound_count'], choices)
-    require(summary['can_freeze'], '没有合格位点，或仍有位点需要选择')
+    mode=report.get('mode')
+    if mode is not None:
+        require(report['rules']==layered.rules(mode),'计算模式或参数已改变')
+    require(report['version']==(layered.VERSION if mode else VERSION), '口袋审核版本已改变')
+    summary = summarize(report['rows'], report['strategies'], report['compound_count'], choices,mode=mode)
+    require(summary['can_freeze'] or (mode and summary['selected'] and report['compound_count']), '没有合格位点，或仍有位点需要选择')
     for row in summary['rows']:
         if row['included'] and row['grade']=='A':
             rmsd=row.get('rmsd')
             require(type(rmsd) in (int,float) and 0<=rmsd<=min(2.,report.get('config',{}).get('requested_rmsd_max_A',2.)),
                     '参考配体 Top-1 重对接未通过，不能冻结')
-    return dict(version=VERSION, review_hash=fingerprint(report), strategies=report['strategies'],
+    return dict(version=report['version'], review_hash=fingerprint(report), strategies=report['strategies'],
                 choices=choices, selected=summary['selected'],
                 pockets={r['target_id']: dict(id=r['id'], box=r['box'], receptor=r['receptor'],
-                    structure=r['structure_id'], grade=r['grade'], strategy=r['strategy'])
+                    structure=r['structure_id'], grade=r['grade'], strategy=r['strategy'],
+                    **(layered.freeze_site(r,mode) if mode else {}))
                     for r in summary['rows'] if r['included']})

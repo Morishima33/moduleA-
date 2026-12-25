@@ -158,6 +158,20 @@ def _details(document, home, results, scratch):
             document.add_heading('A06 预测口袋筛选', 2)
             document.add_paragraph('每个结构最多比较前五个口袋。两次预测一致且通过结构和环境检查后，优先选有功能位点依据的口袋，再按预测概率和原排名选择。')
             table(document, result['tables']['pocket_selection'], ['受体','结构','预测口袋（概率）与筛选依据'])
+        if module=='A06' and result['tables'].get('layered_docking'):
+            from collections import Counter
+            counts=Counter(r['grade'] for r in result['tables']['layered_docking'])
+            document.add_heading('分子对接证据分层',2)
+            document.add_paragraph('按组合计数。'+'，'.join(f'{g} {counts[g]}' for g in ('A','B','C','C*','D','NA')))
+            document.add_paragraph('A/B 表示位点有实验依据。C 和 C* 仅用于探索。D 不纳入统计，NA 无有效构象。')
+            counts_table=result['tables']['layered_counts']
+            document.add_paragraph('独立成分数按母体去重，同一格依次列出评分严格小于 −6、−8 kcal/mol 的数量。')
+            table(document,[{'范围':r['pathway'],'A/B':f"{r['ab6']} / {r['ab8']}",
+                 '含 C':f"{r['abc6']} / {r['abc8']}",'含 C*':f"{r['all6']} / {r['all8']}"}
+                 for r in counts_table[:1]],['范围','A/B','含 C','含 C*'])
+            table(document,[{'成分':r['compound_id'],'受体':r['target_id'],'等级':r['grade'],
+                    '原始评分':r['raw_score'] if r['raw_score'] is not None else 'NA','原因':r['reason_zh']}
+                    for r in result['tables']['layered_docking']],['成分','受体','等级','原始评分','原因'])
         if module == 'A06' or (module == 'A06_PREP' and not results.get('A06')):
             pairs = result['tables'].get('plan_scoring_pairs' if module == 'A06' else 'planned_pairs', [])
             if pairs:

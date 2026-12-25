@@ -186,7 +186,7 @@ def execute(workflow,sid,body,*,tools=None,progress=None,site_lock=None):
             if module=='A06_PREP':
                 from science_modules.a06.site_policy import VERSION as version
                 request.update(official_request_retries=True,receptor_path_adapter=True,
-                               pocket_policy=dict(version=version,lock=site_lock))
+                               pocket_policy=dict(version=read_json(verified_file(workflow.location(sid),site_lock))['version'],lock=site_lock))
             result=workflow.execute_analysis_plan_system_stage(sid,request,tools=tools,progress=notify)
             usable(workflow,workflow.load(sid),result['run_id'])
         record(module,result);return result

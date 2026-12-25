@@ -465,7 +465,7 @@ def execute(workflow, sid, run_id, *, tools=None, progress=None, site_lock=None)
     if site_lock:
         require(value['state']=='paused' and value.get('awaiting_sites') and manifest[INDEX][-1]==ref,
                 '本批未在等待口袋审核')
-        intent=dict(intent,pocket_policy=dict(version='A06.experimental_sites.1',lock=site_lock),
+        intent=dict(intent,pocket_policy=dict(version=read_json(verified_file(workflow.location(sid),site_lock))['version'],lock=site_lock),
                     receptor_path_adapter=True,official_request_retries=True,a06_exploratory=False)
     elif value['state'] in FINAL:
         return value

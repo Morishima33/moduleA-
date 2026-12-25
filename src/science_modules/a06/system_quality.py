@@ -66,7 +66,9 @@ def qualify(fact):
                 accepted=(trace,result)
         if row.get('site_selection'):
             site=row['site_selection']
-            require(row['freeze'] and site['grade'] in ('A','B') and not row['attempts'],'口袋未冻结')
+            require(row['freeze'] and (site['grade'] in ('A','B') or (
+                site.get('version')=='A06.layered_docking.1' and site.get('mode') in ('standard','extended')
+                and site['grade']=='C' and site['probability']>=.5)) and not row['attempts'],'口袋未冻结')
             result=dict(state='ready',quality=row['quality'],reason_zh=row['reason_zh'])
             choices.append(dict(candidate=site['candidate'],assessment=result))
             row['system_qualified_attempt']=dict(choices[0],evidence=row['accepted'])

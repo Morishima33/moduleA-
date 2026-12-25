@@ -128,6 +128,8 @@ export const api = {
   pocketReview: (sid: string, trialId?: string) =>
     request<import('./types').PocketReviewInfo>('GET', `/studies/${sid}/analysis-plan/pocket-review${qs({trial_id:trialId})}`),
   /** 核查与冻结分别提交，只有后者能启动评分。 */
+  controlPocket: (sid:string, body:{trial_id?:string;action:'pause'|'resume';job:string;context_hash:string}) =>
+    request<{paused:boolean}>('POST', `/studies/${sid}/analysis-plan/pocket-review`,body),
   submitPocketReview: (sid: string, body: import('./types').PocketRequest) =>
     request<{task: Task}>('POST', `/studies/${sid}/analysis-plan/pocket-review`, body),
   independentA05Result: (sid: string, taskId: string) =>

@@ -65,7 +65,7 @@ export default function PocketReviewTable({info, choices, onChoose}: {
   info:PocketReviewInfo; choices:Record<string,string>; onChoose?:(target:string, row:string)=>void;
 }) {
   return <>
-    <h3>结合口袋审核表</h3>
+    <h3>结合口袋审核表{info.compound_count!=null && ` · 候选成分 ${info.compound_count} 个`}</h3>
     <dl className="pocket-counts">{(Object.keys(labels) as (keyof typeof labels)[]).map(key =>
       <div key={key}><dt>{labels[key]}</dt><dd>{info.counts[key] ?? '—'}</dd></div>)}</dl>
     <p className="small muted">按蛋白去重，兼有 A、B 证据的计入 A 级。每个蛋白最多选一个位点。<span className="pocket-scroll-hint">横向滚动可查看证据和质控详情。</span></p>
@@ -81,8 +81,8 @@ export default function PocketReviewTable({info, choices, onChoose}: {
           const manual = info.required_choices.includes(r.target_id) && r.eligible;
           const selected = choices[r.target_id] === r.id;
           return <>
-            <strong>{strategies.find(item=>item.key===r.strategy)?.name || r.strategy || '未匹配策略'}</strong>
-            <div>{manual && onChoose
+            <strong>{r.strategy==='predicted'?'独立预测':strategies.find(item=>item.key===r.strategy)?.name || r.strategy || '未匹配策略'}</strong>
+            <div>{manual && onChoose && !info.fixed_choices?.[r.target_id]
               ? <Radio name={'site-' + r.target_id} checked={selected}
                   aria-label={r.symbol + ' ' + r.structure_id + ' ' + r.ligand + ' 口袋 ' + (r.rank ?? r.id)}
                   onChange={()=>onChoose(r.target_id,r.id)}>{selected ? '已选此位点' : '选用此位点'}</Radio>
@@ -92,7 +92,7 @@ export default function PocketReviewTable({info, choices, onChoose}: {
           </>;
         }},
         {title:'结构与配体', width:160, render:(_,r)=><>
-          <strong>{r.structure_source || '—'} {r.structure_id}</strong>
+          {r.structure_grade && <div>{r.structure_grade}</div>}<strong>{r.structure_source || '—'} {r.structure_id}</strong>
           <div>链号 {r.chains.join('、') || '—'}</div><div>配体 {r.ligand || '—'}</div>
         </>},
         {title:'证据等级与出处', width:198, render:(_,r)=><References row={r}/>},

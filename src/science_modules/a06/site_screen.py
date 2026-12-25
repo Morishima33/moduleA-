@@ -3,7 +3,7 @@ from math import isfinite
 import re
 from contracts import fingerprint, require
 from storage import verified_file, read_json, file_record
-from . import site_policy as policy, site_evidence
+from . import site_policy as policy, site_evidence, layered
 from .two_pass import confidence
 
 
@@ -169,7 +169,7 @@ def check_redock(home,row,config):
     limit=min(2.,config['strict_rmsd_A'],config['requested_rmsd_max_A'])
     require(abs(row['rmsd']-rmsd)<1e-9 and rmsd<=limit, f'共晶 Top-1 RMSD {rmsd:.3f} Å 未通过 {limit:g} Å 上限')
 
-def screen(home,folder,tools,config,conn,options,progress):
+def screen(home,folder,tools,config,conn,options,progress,mode=None):
     """每个受体逐结构核查，只在选择预测策略时运行模型。"""
     import gemmi
     from docking_p2rank import predict_files,structure_method_from_cif
@@ -218,6 +218,8 @@ def screen(home,folder,tools,config,conn,options,progress):
                         validate_confidence(row,spec,origin['confidence'],
                             {r['position'] for r in site['residues']+row.get('predicted_residues',[])})
                     if not policy.gate(row,options):
+                        if mode:
+                            row['geometry']=layered.geometry(site,row,local,cif,mapped)
                         prepare_site(home,path/str(len(rows)),tools,config,protein,target,candidate,local,row)
                 except (ValueError,OSError,KeyError,RuntimeError,IndexError,StopIteration) as error:
                     row.update(quality_ok=False,issue=str(error) or '参考配体核查不完整')
@@ -231,7 +233,7 @@ def screen(home,folder,tools,config,conn,options,progress):
         record,ref=annotation(home,conn['files'],spec['uniprot'])
         sites=site_evidence.extract(cif,spec,record,candidate)
         if spec['uniprot']!=target.get('uniprot'):
-            sites=[dict(s,grade='insufficient',eligible=False,reason_zh='来源与受体身份不一致，需复核') for s in sites]
+            sites=[dict(s,grade='insufficient',eligible=False,review_required=True,reason_zh='来源与受体身份不一致，需复核') for s in sites]
         proof=dict(sites=sites,annotation=ref,cif=candidate['cif'],candidate=index)
         proofs.append(proof)
         progress(f"核查 {target['symbol']} · {spec['pdb_id']}")
@@ -280,10 +282,13 @@ def screen(home,folder,tools,config,conn,options,progress):
             site=next(s for s in proofs[row['candidate_index']]['sites'] if s['site_id']==row['site_id'])
             if any(set(site['critical_positions']) & ref for ref in direct):
                 row.update(supported=False,issue='与直接实验位点重叠，须先核查参考配体与重对接')
+    if mode in ('standard','extended'):
+        from .pure_sites import extend
+        extend(home,folder,tools,config,conn,rows,proofs,mode,progress)
     return rows,proofs
 
 
-def replay(home,entry,row,config,options):
+def replay(home,entry,row,config,options,mode=None):
     """从原结构、注释和预测表重建入选位点，拒绝改盒、换模型、跨蛋白复用。"""
     import gemmi
     from docking_p2rank import structure_method_from_cif
@@ -327,6 +332,8 @@ def replay(home,entry,row,config,options):
     if row.get('transferred'):
         validate_confidence(test,spec,origin['confidence'],
             {r['position'] for r in site['residues']+test.get('predicted_residues',[])})
+    if mode:
+        test['geometry']=layered.geometry(site,test,local,cif,mapped)
     require(not policy.gate(test,options) and fingerprint({k:row[k] for k in test})==fingerprint(test),'口袋核验未通过或搜索区域不一致')
     verified_file(home,row['receptor'])
     if test['grade']=='A':
@@ -347,6 +354,8 @@ def verified(home,lock,input_key,config,items,binary):
     require(report['input_key']==input_key and config==report['config']
             and all(frozen[k]==report[k]==request[k] for k in ('context_hash','strategies','version'))
             and report['vina_sha256']==sha256(binary.read_bytes()).hexdigest(),'输入、策略、配置或 Vina 已改变')
+    mode=report.get('mode')
+    require(request.get('mode')==mode,'选择的模式不一致')
     expected=policy.seal(report,frozen['choices'])
     require(all(frozen[k]==v for k,v in expected.items()),'审核表与冻结结果不同')
     require(len(items)==len(report['objects']),'受体数与冻结表不符')
@@ -368,15 +377,23 @@ def verified(home,lock,input_key,config,items,binary):
         row=dict(item,state='NA',quality='待核查',attempts=[],freeze=lock,site_selection=None)
         if tid in expected['selected']:
             r=next(r for r in matched if r['id']==expected['selected'][tid])
-            replay(home,entry,r,config,report['strategies'])
+            if mode and r.get('pure'):
+                from .pure_sites import replay as verify_pure
+                candidate=verify_pure(home,entry,r,config,mode)
+            else:
+                replay(home,entry,r,config,report['strategies'],mode)
+                candidate=target['candidates'][r['candidate_index']]
             detail=expected['pockets'][tid]
-            row.update(state='ready',quality='严格' if r['grade']=='A' else '探索',
-                       reason_zh=f"{r['grade']} 级实验位点 · {r['structure_id']} · "
+            if mode:
+                require(r['uniprot']==candidate['spec']['uniprot'],'冻结蛋白身份不一致')
+            row.update(state='ready',quality='严格' if r['grade']=='A' or mode and r['grade']=='B' else '探索',
+                       reason_zh=(('C 级纯预测位点' if r.get('pure') else f"{r['grade']} 级实验位点")+f" · {r['structure_id']} · ")
                                  +('实验定位' if r['direct'] else f"口袋 {r['rank']}，概率 {r['probability']:.2%}"),
                        structure=r['structure_id'],accepted=detail,site_selection=dict(detail,
-                           candidate=target['candidates'][r['candidate_index']]))
+                           candidate=candidate))
         else:
-            reasons=list(dict.fromkeys(policy.gate(r,report['strategies']) for r in matched))
+            reasons=list(dict.fromkeys((layered.prediction_gate(r,mode) if r.get('pure') else
+                            policy.gate(r,report['strategies'])) or '多个位点待选择' for r in matched))
             row.update(reason_zh='；'.join(reasons),failure_stage='pocket_screen',failure_code='no_eligible_site')
         rows.append(row)
     return conns,rows

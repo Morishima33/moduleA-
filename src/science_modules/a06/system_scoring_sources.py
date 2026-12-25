@@ -1,4 +1,5 @@
 """第二版系统资格来源的真实评分；原Top1、NA和逐组合恢复科学规则保持。"""
+from . import layer_runner, layered
 from copy import deepcopy
 from pathlib import Path
 import shutil,subprocess
@@ -115,6 +116,10 @@ def expected_rows(home,data,pairs,binary,run_id):
             ref=supplied.get('execution');prefix=f'runs/A06/{run_id}/system_scoring/scores/pair_{index:06d}/'
             evidence=receptor_evidence(receptor)
             ligand=ligand_record(compounds[planned['compound_id']])
+            if evidence.get('version')==layered.VERSION:
+                require(not retained,'分层评分不能回退旧版评分')
+                rows.append(layer_runner.verify(home,home/prefix,binary,data['config'],row,ligand,evidence,supplied))
+                continue
             if index in retained:
                 old=retained[index];require(ref==old['execution'] and receptor['quality']==old['quality'],'原组合评分或质控等级被替换')
                 value=validate_retained(home,old,ligand,evidence['receptor'],evidence['box'],data['config'],binary)
@@ -147,7 +152,7 @@ def summary(data, rows):
     return dict(original_summary(data, rows), **structure_counts(data['compounds']))
 
 
-def result_tables(data,rows,ref):
+def result_tables(data,rows,ref,home=None):
     from .system_preparation_sources import diagnostics
     reasons=diagnostics(data['compounds'],data['receptors'])
     reasons.extend(dict(object_type='pair',object_id=row['compound_id']+' / '+row['target_id'],
@@ -158,7 +163,19 @@ def result_tables(data,rows,ref):
             if diagnostic['object_type']=='pair' and any(token in diagnostic['reason_zh']
                     for token in ('姿势','原子','Top-1','模式数','构象')):
                 diagnostic.update(failure_stage='pose_quality',failure_code='pose_quality_failed')
-    return {'scoring_packet':[ref],'plan_scoring_pairs':table_rows(rows),'source_diagnostics':reasons}
+    result={'scoring_packet':[ref],'plan_scoring_pairs':table_rows(rows),'source_diagnostics':reasons}
+    if any('audit' in r for r in rows):
+        rejected={r['compound_id']+' / '+r['target_id'] for r in rows if r.get('audit',{}).get('grade')=='D'}
+        for item in reasons:
+            if item['object_type']=='pair' and item['object_id'] in rejected:
+                item.update(failure_stage='pose_quality',failure_code='pose_quality_failed')
+        result['layered_docking']=[dict(compound_id=r['compound_id'],target_id=r['target_id'],
+            grade=r.get('audit',{}).get('grade','NA'),raw_score=r.get('audit',{}).get('raw_score'),
+            layer=r.get('audit',{}).get('layer'),reason_zh=r['reason_zh']) for r in rows]
+        lock=read_json(verified_file(home,data['receptors'][0]['freeze']))
+        doc=read_json(verified_file(home,lock['report']))
+        result['layered_counts']=layered.statistics(rows,data['compounds'],data['receptors'],doc['pathways'])
+    return result
 
 
 def compute(workflow,sid,run,tools,progress):
@@ -171,14 +188,24 @@ def compute(workflow,sid,run,tools,progress):
     else:binary.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(executable,binary)
     implementations=[]
     from . import plan_score_pair
-    for path in (Path(__file__),Path(plan_score_pair.__file__)):
+    layered_run=any((r.get('accepted') or {}).get('version')==layered.VERSION for r in data['receptors'])
+    extra=(Path(layered.__file__),Path(layer_runner.__file__)) if layered_run else ()
+    for path in (Path(__file__),Path(plan_score_pair.__file__),*extra):
         destination=folder/'code'/path.name;destination.parent.mkdir(parents=True,exist_ok=True)
         if destination.exists():require(destination.read_bytes()==path.read_bytes(),'未完成评分的实际实现已改变，不能静默续算')
         else:destination.write_bytes(path.read_bytes())
         implementations.append(file_record(home,destination,'system_scoring_implementation'))
     compounds={r['compound_id']:r for r in data['compounds']};receptors={r['target_id']:r for r in data['receptors']};rows=[];recovered=[]
     retained=retained_pairs(home,data);retained_files=[]
-    for index,planned in enumerate(data['planned_pairs'],1):
+    if layered_run:
+        require(not retained,'分层计算不可引用旧评分包')
+        def active():
+            current=workflow.load(sid)
+            require(workflow.active(current,run['run_id']),'评分中输入已改变')
+            check_retained_active(workflow,current,data['request'])
+        rows=layer_runner.run(home,folder/'scores',data['compounds'],data['receptors'],
+            data['planned_pairs'],run['config'],binary,progress,active)
+    for index,planned in enumerate([] if layered_run else data['planned_pairs'],1):
         m=workflow.load(sid);require(workflow.active(m,run['run_id']),'评分过程中实际准备或人工决定已改变，停止后续组合')
         check_retained_active(workflow,m,data['request'])
         receptor=receptors[planned['target_id']];row=dict(planned,quality=receptor['quality'],execution=None)
@@ -207,13 +234,17 @@ def compute(workflow,sid,run,tools,progress):
     else:matrix.write_text(matrix_csv(rows),encoding='utf-8-sig',newline='')
     recovery={'schema_version':'A06.system_scoring_recovery.1','study_id':sid,'run_id':run['run_id'],'reused_executions':recovered,
         'only_unfinished_pairs_executed':True,'human_review_written':False}
+    if layered_run:
+        snapshot=verified_file(home,data['receptors'][0]['freeze']).parent/'completed.json'
+        session=read_json(snapshot)['data']
+        recovery.update(workers=session['workers'],reused_count=session['reused'])
     recovery_path=folder/'recoveries'/(new_id('recovery')+'.json');write_json(recovery_path,recovery);recovery_ref=file_record(home,recovery_path,'system_scoring_recovery')
     files=[file_record(home,p,'system_scoring_evidence') for p in folder.rglob('*') if p.is_file() and p.name!='packet.json']+retained_files
     packet={'schema_version':VERSION,'study_id':sid,'run_id':run['run_id'],'inputs':run['inputs'],'configuration':run['config'],
         'binary':file_record(home,binary,'scoring_vina'),'pairs':rows,'summary':stats,'matrix_csv':file_record(home,matrix,'scoring_matrix_csv'),
         'files':files,'recovery':recovery_ref,'implementation_files':implementations}
     packet_path=folder/'packets'/(new_id('packet')+'.json');write_json(packet_path,packet);packet_ref=file_record(home,packet_path,'system_scoring_packet')
-    return stats,result_tables(data,rows,packet_ref),[
+    return stats,result_tables(data,rows,packet_ref,home),[
         run['batch_file'],*run['parent_validation_records'].values(),*data['preparation_result']['files'],*files,packet_ref]
 
 
@@ -236,12 +267,15 @@ def validator(root,previous):
         require(version.returncode==0 and version.stdout.strip()=='AutoDock Vina v1.2.7','系统评分固定工具版本不同')
         rows=expected_rows(home,data,packet['pairs'],binary,run['run_id']);expected=summary(data,rows)
         require(fingerprint(stats)==fingerprint(expected)==fingerprint(packet['summary'])
-            and fingerprint(tables)==fingerprint(result_tables(data,rows,ref)) and anomalies==[]
+            and fingerprint(tables)==fingerprint(result_tables(data,rows,ref,home)) and anomalies==[]
             and outcome==('success' if expected['scored_pairs'] else 'failed'),'系统评分统计或NA与实际构型回算不同')
         require(verified_file(home,packet['matrix_csv']).read_text('utf-8-sig')==matrix_csv(rows),'完整系统评分矩阵与原值不同')
         for source in packet['files']:verified_file(home,source)
         required=[packet['binary'],packet['matrix_csv'],packet['recovery'],*packet['implementation_files']]
         for row in rows:
+            for step in row.get('audit',{}).get('attempts',[]):
+                execution=step['execution']
+                required.extend([execution,*read_json(verified_file(home,execution))['files']])
             if row['execution']:
                 required.extend([row['execution'],*read_json(verified_file(home,row['execution']))['files']])
         # 文件角色可不同，实际相对路径、长度和SHA必须完整覆盖本批评分证据。
