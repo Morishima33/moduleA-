@@ -118,7 +118,7 @@ def expected_rows(home,data,pairs,binary,run_id):
             ligand=ligand_record(compounds[planned['compound_id']])
             if evidence.get('version')==layered.VERSION:
                 require(not retained,'分层评分不能回退旧版评分')
-                rows.append(layer_runner.verify(home,home/prefix,binary,data['config'],row,ligand,evidence,supplied))
+                rows.append(layer_runner.verify(home,home/prefix,binary,data['config'],row,ligand,evidence,supplied,compounds[row['compound_id']]))
                 continue
             if index in retained:
                 old=retained[index];require(ref==old['execution'] and receptor['quality']==old['quality'],'原组合评分或质控等级被替换')
@@ -169,9 +169,13 @@ def result_tables(data,rows,ref,home=None):
         for item in reasons:
             if item['object_type']=='pair' and item['object_id'] in rejected:
                 item.update(failure_stage='pose_quality',failure_code='pose_quality_failed')
+        quality={r['target_id']:r for r in data['receptors']}
         result['layered_docking']=[dict(compound_id=r['compound_id'],target_id=r['target_id'],
             grade=r.get('audit',{}).get('grade','NA'),raw_score=r.get('audit',{}).get('raw_score'),
-            layer=r.get('audit',{}).get('layer'),reason_zh=r['reason_zh']) for r in rows]
+            layer=r.get('audit',{}).get('layer'),reason_zh=r['reason_zh'],
+            site_grade=r.get('audit',{}).get('site_grade',quality[r['target_id']].get('site_grade','U')),
+            structure_grade=r.get('audit',{}).get('structure_grade',quality[r['target_id']].get('structure_grade','待核')),
+            pose_grade=r.get('audit',{}).get('pose_grade','NA')) for r in rows]
         lock=read_json(verified_file(home,data['receptors'][0]['freeze']))
         doc=read_json(verified_file(home,lock['report']))
         result['layered_counts']=layered.statistics(rows,data['compounds'],data['receptors'],doc['pathways'])

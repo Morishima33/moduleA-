@@ -27,8 +27,8 @@ def status(ctx,state):
     return out
 
 
-def identity(binary_hash,ligand,site,box,config):
-    return fingerprint([layered.VERSION,binary_hash,ligand['sha256'],site['receptor']['sha256'],
+def identity(binary_hash,ligand,site,box,config,compound):
+    return fingerprint([layered.VERSION,layered.ligand_key(compound),binary_hash,ligand['sha256'],site['receptor']['sha256'],
                         site['uniprot'],site['structure'],site['chains'],site['physical_site'],
                         box,config['vina_parameters'],config['vina_version'],config['cpu_per_pair']])
 
@@ -98,8 +98,8 @@ def check(home,ref,binary,ligand,site,box,config,key):
     return value
 
 
-def execute_one(home,folder,binary,binary_hash,ligand,site,box,config,permit_cache):
-    key=identity(binary_hash,ligand,site,box,config)
+def execute_one(home,folder,binary,binary_hash,ligand,site,box,config,permit_cache,compound):
+    key=identity(binary_hash,ligand,site,box,config,compound)
     root=root_for(home)
     index=root/'layered_cache'/key[:2]/(key+'.json')
     with _LOCKS[int(key[:4],16)%len(_LOCKS)]:
@@ -154,7 +154,7 @@ def result(home,row,site,ref,value,history,ligand,config):
                 state='completed' if accepted else 'failed',reason_zh=audit['reason'])
 
 
-def verify(home,folder,binary,config,row,ligand,site,supplied):
+def verify(home,folder,binary,config,row,ligand,site,supplied,compound=None):
     history=supplied['audit']['attempts']
     require(1<=len(history)<=2,'尝试次数不符')
     box=site['box']
@@ -164,7 +164,7 @@ def verify(home,folder,binary,config,row,ligand,site,supplied):
         path=verified_file(home,ref)
         require(path.parent.parent==folder/str(i) and path.name=='execution.json'
                 and item['box']==box,'评分位置、组合或补救范围不符')
-        value=check(home,ref,binary,ligand,site,box,config,identity(sha,ligand,site,box,config))
+        value=check(home,ref,binary,ligand,site,box,config,identity(sha,ligand,site,box,config,compound or row))
         if not i:
             box=next_box(site,value,home,ligand,config)
             require((box is not None)==(len(history)==2),'补算条件不符')
@@ -221,7 +221,7 @@ def run(home,folder,compounds,receptors,planned,config,binary,progress,active,*,
         history=[]
         box=site['box']
         for step in range(2):
-            ref,value,hit=execute_one(home,dest/str(step),binary,tools_sha,ligand,site,box,config,True)
+            ref,value,hit=execute_one(home,dest/str(step),binary,tools_sha,ligand,site,box,config,True,c)
             history.append(dict(box=box,execution=ref))
             box=next_box(site,value,home,ligand,config)
             if not box:
@@ -242,9 +242,9 @@ def run(home,folder,compounds,receptors,planned,config,binary,progress,active,*,
             items.append(dict(compound=c.get('name') or c['compound_id'],compound_id=c['compound_id'],
                  parent=layered.parent_id(c),symbol=r['symbol'],target_id=r['target_id'],
                  attempts=len(audit.get('attempts',[])),
-                 site_grade=audit.get('site_grade',(r.get('accepted') or {}).get('grade','U')),
+                 site_grade=audit.get('site_grade',r.get('site_grade','U')),
                  score=audit.get('raw_score'),grade=audit.get('grade','NA'),layer=audit.get('layer'),
-                 structure_grade=audit.get('structure_grade',(r.get('accepted') or {}).get('structure_grade','待核')),pose_grade=audit.get('pose_grade','NA'),
+                 structure_grade=audit.get('structure_grade',r.get('structure_grade','待核')),pose_grade=audit.get('pose_grade','NA'),
                  contacts=audit.get('contacts',[]),expanded=audit.get('expanded',False),reason=row['reason_zh']))
         view=dict(total=len(output),done=done,reused=reused,workers=width,items=items,
                   remaining_s=round(elapsed*(len(output)-done)/done) if done else None)

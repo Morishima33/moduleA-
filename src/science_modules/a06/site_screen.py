@@ -395,5 +395,12 @@ def verified(home,lock,input_key,config,items,binary):
             reasons=list(dict.fromkeys((layered.prediction_gate(r,mode) if r.get('pure') else
                             policy.gate(r,report['strategies'])) or '多个位点待选择' for r in matched))
             row.update(reason_zh='；'.join(reasons),failure_stage='pocket_screen',failure_code='no_eligible_site')
+        if mode:
+            statuses={layered.structure_status(x,mode) for x in matched}
+            grades={x['grade'] for x in matched}
+            row.update(structure_grade=next((g for g in ('Q1','Q2','Q3') if g in statuses),'待核'),
+                       site_grade=next((g for g in ('A','B','C') if g in grades),'U'))
+            if row.get('accepted'):
+                row.update(structure_grade=row['accepted']['structure_grade'],site_grade=row['accepted']['grade'])
         rows.append(row)
     return conns,rows

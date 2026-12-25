@@ -165,10 +165,41 @@ def audit_pose(home, value, site):
     return classify(site,points,clash)
 
 
+def structure_status(row, mode):
+    # 未得到可判定的质控数据时标待核，不从证据等级推断结构好坏。
+    if row.get('quality_ok'):
+        return row.get('structure_grade','Q1')
+    env=row.get('environment') or {}
+    if env.get('pocket_complete') is False or env.get('environment_resolved') is False:
+        return 'Q3'
+    metrics=[row.get(k) for k in ('mean_plddt','min_plddt','max_pae')]
+    if all(type(v) in (float,int) for v in metrics):
+        mean,low,pae=metrics
+        ceiling=15 if mode=='extended' and row.get('pure') else 10
+        if not (80<=mean<=100 and 70<=low<=mean and 0<=pae<=ceiling):
+            return 'Q3'
+    return '待核'
+
+
+def ligand_identity(compound):
+    identity=(compound.get('preparation') or {}).get('identity') or {}
+    audit=compound.get('audit')
+    return (identity.get('inchi_key') or (audit.get('inchi_key') if isinstance(audit,dict) else None)
+            or compound.get('inchi_key') or compound.get('inchikey'))
+
+
+def ligand_key(compound):
+    from contracts import fingerprint
+    key=ligand_identity(compound)
+    return fingerprint([key,compound.get('cid'),compound.get('stereoisomer'),
+                        (compound.get('sdf') or {}).get('sha256'),
+                        None if key else compound['compound_id']])
+
+
 def parent_id(compound):
     """有母体映射时合并其构型。仅凭相似名称或部分结构键不得合并。"""
     return (compound.get('parent_compound_id') or
-            compound.get('preparation',{}).get('identity',{}).get('inchi_key') or compound['compound_id'])
+            ligand_identity(compound) or compound['compound_id'])
 
 
 def statistics(rows,compounds,receptors,pathways):

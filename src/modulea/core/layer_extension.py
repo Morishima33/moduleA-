@@ -50,7 +50,7 @@ def extend(ctx,state,progress,tools):
                 source=read_json(verified_file(home,data.get('origins',{}).get(tid,prior['lock'])))['pockets'][tid]
                 require(dict(original,mode=source['mode'],limits=source['limits'])==source,'原始位点有变')
                 check=layer_runner.verify(home,home/data['folders'][i],binary,data['config'],
-                    dict(p,quality=rec['quality']),ligand_record(c),source,row)
+                    dict(p,quality=rec['quality']),ligand_record(c),source,row,c)
                 require(check==row,'原评分与构象复验不符')
             retained[i]=row
         else:

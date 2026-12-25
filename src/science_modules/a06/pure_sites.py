@@ -42,7 +42,7 @@ def model_data(home, origin, target):
     return cif,mapped,record
 
 
-def prediction(home,target,spec,cif,mapped,record,proof,rank,raw,config,mode,origin=None):
+def prediction(home,target,spec,cif,mapped,record,proof,rank,raw,config,mode,origin=None,metrics=None):
     import gemmi
     from docking_top10_execute import _protein_pdb
     from docking_p2rank import _residue_keys
@@ -75,6 +75,8 @@ def prediction(home,target,spec,cif,mapped,record,proof,rank,raw,config,mode,ori
                if not r.is_water() and (r.entity_type!=gemmi.EntityType.Polymer or (c.name,str(r.seqid)) not in mapped)]
         errors=site_evidence._local(block,dict(quality={},residues=[]),keys,mapped,other)
         require(not errors,'；'.join(errors))
+    if metrics is not None and conf is not None:
+        metrics.update(mean_plddt=row['mean_plddt'],min_plddt=row['min_plddt'],max_pae=row['max_pae'])
     row['structure_grade']=layered.tier(row['probability'],conf,mode)
     local=site_screen.region(row,site,spec,protein,converted,cif,raw,mapped,config['box_padding'])
     row['spatial']=inside_box(row['box']['p2rank_reported_center'],row['box'])
@@ -125,14 +127,15 @@ def extend(home,folder,tools,config,conn,rows,proofs,mode,progress):
         proof['converted']=file_record(home,converted,'site_conversion')
         proof['prediction']=predict_files(tools/'environments/p2rank_2.5',pdb,path/'prediction',home,method)
         for rank,raw in site_screen.predictions(home,proof['prediction'],method):
+            metrics={}
             try:
-                row,protein=prediction(home,target,spec,cif,mapped,record,proof,rank,raw,config,mode,origin)
+                row,protein=prediction(home,target,spec,cif,mapped,record,proof,rank,raw,config,mode,origin,metrics)
                 dest=path/str(rank)
                 dest.mkdir()
                 row['receptor']=file_record(home,prepare(tools,protein,row['box'],target['symbol'],dest),'receptor')
             except (ValueError,KeyError,RuntimeError,OSError,TypeError,IndexError) as exc:
                 row=site_screen.blank(target,spec,{},str(exc))
-                row.update(pure=True,grade='C',rank=rank,probability=float(raw['probability']) if raw else None,
+                row.update(**metrics,pure=True,grade='C',rank=rank,probability=float(raw['probability']) if raw else None,
                            structure_source='AlphaFold（纯预测）' if origin else row['structure_source'])
             row.update(id=fingerprint([mode,target['target_id'],i,rank]),candidate_index=i)
             rows.append(row)

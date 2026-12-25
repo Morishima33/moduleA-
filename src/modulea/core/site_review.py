@@ -318,6 +318,9 @@ def prepare(ctx,state,tools,progress,settings=None,sid=None):
             shared.extend(evidence)
         else:
             found,proofs=site_screen.screen(home,location,tools,config,conn,state['strategies'],progress)
+        if mode:
+            for candidate in found:
+                candidate['structure_grade']=layered.structure_status(candidate,mode)
         objects.append(dict(connection=conn,proofs=proofs))
         rows.extend(found)
     counts=policy.summarize(rows,state['strategies'],len(compounds),mode=mode)['counts']

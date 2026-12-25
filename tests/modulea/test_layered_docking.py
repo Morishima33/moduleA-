@@ -223,3 +223,13 @@ class LayerTests(unittest.TestCase):
         values=[c.text for tab in doc.tables for row in tab.rows for c in row.cells]
         for expected in ['1 / 1','2 / 1','3 / 2','C*','D','NA','-12']:
             self.assertIn(expected,values)
+
+    def test_structure_quality_and_identity(self):
+        r=dict(quality_ok=False,mean_plddt=81,min_plddt=71,max_pae=11)
+        self.assertEqual(L.structure_status(r,'extended'),'Q3')
+        self.assertEqual(L.structure_status({},'standard'),'待核')
+        self.assertEqual(L.structure_status(dict(quality_ok=True,structure_grade='Q2'),'extended'),'Q2')
+        c=dict(compound_id='one',parent_compound_id='parent',inchi_key='SAME-FIRST')
+        d=dict(c,inchi_key='SAME-SECOND')
+        self.assertEqual(L.parent_id(c),L.parent_id(d))
+        self.assertNotEqual(L.ligand_key(c),L.ligand_key(d))
