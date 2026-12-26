@@ -9,6 +9,7 @@ import type { ModuleView, NavModule, StudyOpening, StudyView, Task, WorkspaceInp
 import { ArchiveAlert, KindTag, ProgressSegs, StatusPill } from '../components/common';
 import ManageStudyModal from '../components/ManageStudyModal';
 import { DownstreamCard, KpiGrid } from '../components/ModuleSections';
+import PocketReview, { LayerReports } from '../components/PocketReview';
 import ModulePage from '../components/ModulePage';
 import SupplementalTargets from '../components/SupplementalTargets';
 import ReviewPanel from '../components/ReviewPanel';
@@ -326,6 +327,10 @@ function StudyWorkspace({ studyId, moduleId, runId, grouped, focus }: StudyPageP
           )}
           {/* 研究级追溯与导出：默认折叠，避免进入页面时加载完整归档。 */}
           {study && <TraceExportPanel studyId={studyId} />}
+          {/* 分层任务单独核验其批次。读取旧版大矩阵时仍可跟踪当前任务。 */}
+          {!runId && !s.trashed && !visibleModuleError && !studyError && (!study || study.archive_ok) &&
+            (mid==='A06' ? <PocketReview key={studyId} studyId={studyId}/> :
+             mid==='A07' ? <LayerReports key={studyId} studyId={studyId}/> : null)}
           {/* 模块页 */}
           {visibleModuleError ? (
             visibleModuleError.code === 'ARCHIVE_UNAVAILABLE' && study ? (study.archive_ok ? <ArchiveAlert error={visibleModuleError.messageZh} /> : null) : (
@@ -334,7 +339,7 @@ function StudyWorkspace({ studyId, moduleId, runId, grouped, focus }: StudyPageP
             )
           ) : !view || !viewMatches ? (
             <div className="card" aria-busy="true">
-              <p role="status">正在核验本批原件。核验通过后显示结果和操作。</p>
+              <p role="status">{mid==='A06' || mid==='A07' ? '正在核验原研究的结果和附件。' : '正在核验本批原件。核验通过后显示结果和操作。'}</p>
               <Skeleton active paragraph={{ rows: 8 }} />
             </div>
           ) : (

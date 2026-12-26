@@ -170,7 +170,7 @@ export default function ModulePage({ studyId, view, reviewSlot, downstreamSlot, 
       </section>
 
       {!view.historical && <StageInputs studyId={studyId} view={view} onImport={() => setImportRequest(n => n + 1)} />}
-      {docking && (view.historical
+      {docking && (view.historical || m.module_id !== 'A06') && (view.historical
         ? <Alert type="info" showIcon message="历史位点只供追溯。旧规则下的记录需按当前结合口袋策略重新复核。"/>
         : <PocketReview key={studyId} studyId={studyId}/>)}
       {inlineReview && reviewSlot && <section id="module-review-panel" className="formula-review" aria-label={m.module_id + ' 本批结果和复核决定'}>

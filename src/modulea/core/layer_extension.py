@@ -1,6 +1,7 @@
 """已有分层结果只读。新层只调度尚无冻结口袋的蛋白。"""
+from hashlib import sha256
 from contracts import require,fingerprint
-from storage import verified_file,file_record,read_json,write_json
+from storage import verified_file,read_json,write_json
 from science_modules.a06 import layered,layer_runner,site_screen
 from science_modules.a06.plan_scoring_inputs import ligand_record
 
@@ -25,7 +26,7 @@ def extend(ctx,state,progress,tools):
     data=packet['data']
     require(packet['digest']==fingerprint(data) and data['lock']==prior['lock'],'原组合已改变')
     binary=verified_file(home,data['binary'])
-    require(file_record(home,engine._version(tools),'vina')['sha256']==data['binary']['sha256'],'工具已改变')
+    require(sha256(engine._version(tools).read_bytes()).hexdigest()==data['binary']['sha256'],'工具已改变')
     doc=site_review.review(ctx,state)
     items=[dict(target_id=r['target_id'],symbol=r['symbol']) for r in data['receptors']]
     config=adapter.configuration(ctx['plan'])

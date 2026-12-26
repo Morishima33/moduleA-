@@ -885,6 +885,8 @@ export interface LayerPair {
   attempts?:number; site_grade?:string; pose_grade:string; contacts:string[]; expanded:boolean;
 }
 export interface PocketReviewInfo {
+  archive?:boolean;
+  reports?:{job:string;mode:DockingMode;summary:string}[];
   compound_count?:number; extendable?:boolean; supplement?:boolean; fixed_choices?:Record<string,string>;
   layered_version?:string; mode?:DockingMode; job?:string; paused?:boolean; active?:boolean;
   pathways?:Record<string,string[]>;

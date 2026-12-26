@@ -12,7 +12,7 @@ const server = await createServer({
   server:{middlewareMode:true, hmr:false, watch:null},
 });
 after(()=>server.close());
-const { ReviewForm } = await server.ssrLoadModule('/src/components/PocketReview.tsx');
+const { ReviewForm, LayerReports } = await server.ssrLoadModule('/src/components/PocketReview.tsx');
 const { api } = await server.ssrLoadModule('/src/api/client.ts');
 const row = {
   id:'p1',target_id:'target',symbol:'TEST',protein_name:'示例蛋白',species:'示例物种',
@@ -114,4 +114,18 @@ test('按母体去重、严格小于阈值、D 和 NA 不纳入',()=>{
   assert.equal(countHits(rows,['A','B'],-6),1);
   assert.equal(countHits(rows,['A','B'],-8),0);
   assert.equal(countHits(rows,['A','B','C','C*'],-8),1);
+});
+
+const {AppContext}=await server.ssrLoadModule('/src/lib/appContext');
+test('A07 的每个模式分别下载本批两份文档，保留独立试跑的编号',()=>{
+  const reports=['strict','standard','extended'].map(mode=>({mode,job:'run_'+mode,summary:'计数'}));
+  const html=renderToStaticMarkup(createElement(AppContext.Provider,{value:{refreshTick:1}},
+    createElement(LayerReports,{review:{reports},studyId:'study_1',trialId:'task_2'})));
+  for(const row of reports){
+    for(const kind of ['main','brief']){
+      assert.ok(html.includes('/studies/study_1/analysis-plan/pocket-review?job='+row.job+
+        '&amp;trial_id=task_2&amp;report='+kind));
+    }
+  }
+  assert.equal(html.split('下载主报告').length,4);
 });

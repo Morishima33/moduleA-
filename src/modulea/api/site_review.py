@@ -20,6 +20,10 @@ def route(app,req,sid,writing=False):
             completed(app,sid,tid)
         ctx=model.context(app.settings,sid,tid)
         if not writing:
+            if req.query1('report') is not None:
+                from ..core.layer_report import download
+                require('base' in ctx, '请先完成本研究的分层对接')
+                return download(ctx, model.load(ctx), req.query1('job'), req.query1('report'))
             return model.info(ctx,app.tasks.active_for(sid))
         def submit(payload):
             kind=model.joint.KIND if tid else AUTOMATIC_PIPELINE

@@ -41,9 +41,12 @@ export default function LayerMatrix({info,control}:{info:PocketReviewInfo;contro
   const names=new Map(rows.map(r=>[r.compound_id,r.compound]));
   const cells=new Map(rows.map(r=>[JSON.stringify([r.compound_id,r.symbol]),r]));
   const pick=cells.get(selected);
+  const scored=live.items.filter(r=>r.score!=null).length;
+  const excluded=live.items.filter(r=>r.grade==='D').length;
   return <div className="stack">
-    <div className="pocket-actions"><strong>{live.done===live.total?'评分已结束':'阶段性结果'} · {live.done}/{live.total}</strong>
-      <span>剩余 {live.total-live.done} 组 · 已复用 {live.reused} 组 · 并发上限 {live.workers} 组</span>
+    <div className="pocket-actions"><strong>已处理 {live.done}/{live.total} 组</strong>
+      <span>取得评分 {scored} 组{excluded ? '（含 D 级 '+excluded+' 组）' : ''} · NA {live.items.filter(r=>r.grade==='NA').length} 组 · 复用 {live.reused} 组</span>
+      {live.done<live.total && <span>剩余 {live.total-live.done} 组 · 并发上限 {live.workers} 组</span>}
       {info.active && info.state==='frozen' && <>
         {live.remaining_s!=null && !info.paused && <span>约剩 {Math.ceil(live.remaining_s/60)} 分钟</span>}
         <Button onClick={control}>{info.paused?'继续计算':'暂停后续组合'}</Button></>}

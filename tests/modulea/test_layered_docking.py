@@ -166,6 +166,9 @@ class LayerTests(unittest.TestCase):
         from contracts import fingerprint
         with TemporaryDirectory() as tmp:
             home=Path(tmp).resolve()
+            installed=home/'installed-vina'
+            installed.write_bytes(b'test')
+            home=home/'study'
             base=home/'sites'
             path=base/'one'
             path.mkdir(parents=True)
@@ -205,9 +208,12 @@ class LayerTests(unittest.TestCase):
             r=dict(target_id='T',symbol='TEST',quality='探索',accepted=s,freeze=state['lock'])
             with patch.object(model,'review',return_value={'pathways':{}}),patch(
                     'science_modules.a06.system_preparation_sources.configuration',return_value={}),patch(
-                    'science_modules.a06.source_preparation._version',return_value=binary),patch(
+                    'science_modules.a06.source_preparation._version',return_value=installed),patch(
                     'science_modules.a06.site_screen.verified',return_value=([],[r])):
                 extra.extend(ctx,state,lambda _:None,home)
+                installed.write_bytes(b'changed')
+                with self.assertRaisesRegex(ValueError,'工具已改变'):
+                    extra.extend(ctx,state,lambda _:None,home)
             self.assertEqual(read_json(folder/'completed.json')['data']['rows'],[old])
             self.assertEqual(read_json(folder/'progress.json')['view']['reused'],1)
             self.assertEqual(read_json(verified_file(home,prior['scores']))['data'],data)

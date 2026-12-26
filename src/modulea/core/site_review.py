@@ -18,6 +18,9 @@ def context(settings,sid,tid=None,full=False):
     w=full_workflow(settings.data_root) if full else Kernel(settings).workflow()
     m=w.load(sid)
     home=w.location(sid)
+    if m.get('layer_trials') and not m.get('trashed'):
+        from .layer_archive import context as archived
+        return archived(w, m, home, full)
     history=bool(m['current'].get('A06'))
     wait=dict(historical=history,reason_zh='等待自动分析固定 A03 成分和 A04 受体。')
     if not m.get('trashed') and not m.get(auto.INDEX):
@@ -116,9 +119,14 @@ def info(ctx,active):
              review_hash='',can_freeze=False,reason_zh=ctx.get('reason_zh',''))
     if 'base' not in ctx:
         return out
+    if ctx.get('archive'):
+        out['archive'] = True
     state=load(ctx)
     if not state:
         return dict(out,state='ready')
+    if state.get('reports') or state.get('previous'):
+        from .layer_report import available
+        out['reports'] = available(ctx, state)
     if state.get('mode'):
         out.update(mode=state['mode'],job=state['job'],active=bool(active))
         from science_modules.a06.layer_runner import status
@@ -176,6 +184,7 @@ def request(ctx,body,submit):
     keys={'action','context_hash'} | ({'trial_id'} if 'key' in ctx else set())
     if action=='prepare':
         mode=body.get('mode')
+        require(not ctx.get('archive') or mode, '独立试跑必须选用分层模式')
         if mode is not None:
             layered.rules(mode)
             keys.add('mode')
@@ -233,7 +242,9 @@ def request(ctx,body,submit):
 
 def pathways(ctx,settings,sid,targets):
     """只在准备时读取已归档结果，固定本批有对应受体的通路。"""
-    if 'key' in ctx:
+    if 'pathway_tables' in ctx:
+        tables = ctx.pop('pathway_tables')
+    elif 'key' in ctx:
         import json
         from .independent_a05 import get_result, read_checked
         folder,result=get_result(settings,sid,ctx['run_id'])
@@ -297,7 +308,9 @@ def prepare(ctx,state,tools,progress,settings=None,sid=None):
         pref=(joint.PREFERENCES if 'key' in ctx else ctx['preferences']).get(target)
         subset=dict(compounds=[],receptors=[item],source_identities={})
         name='source'+str(i+2)
-        if 'key' in ctx and (home/(name+'.json')).exists():
+        if ctx.get('archive'):
+            conn=ctx['sources'][target]
+        elif 'key' in ctx and (home/(name+'.json')).exists():
             conn=joint.checkpoint(home,name,[subset,pref],None)
         else:
             def connect():
@@ -402,6 +415,9 @@ def execute(settings,sid,payload,progress):
         if state.get('previous'):
             from .layer_extension import extend
             result=extend(ctx,state,progress,tools)
+        elif ctx.get('archive'):
+            from .layer_archive import score
+            result=score(ctx,state,progress,tools)
         elif tid:
             result=trial(ctx,state,settings,progress)
         elif ctx.get('system_batch'):
@@ -416,7 +432,12 @@ def execute(settings,sid,payload,progress):
                     result['stages']['A06_PREP']['reason_zh']+' · '+result['stages']['A06']['reason_zh'])
         if state.get('mode'):
             path=verified_file(ctx['home'],state['lock']).parent/'completed.json'
-            state=dict(state,scores=file_record(ctx['home'],path,'layered_scores'))
+            from .layer_report import publish
+            progress('复验冻结口袋和评分，生成 A07 分层报告')
+            scored=dict(state,scores=file_record(ctx['home'],path,'layered_scores'))
+            reports=publish(ctx,scored,review(ctx,state),sid)
+            require(load(ctx)==state,'生成报告期间批次已改变')
+            state=dict(scored,reports=reports)
         save(ctx,dict(state,state='completed',message='补算已另存，原报告保持不变。' if state.get('previous') else '已按冻结位点执行。'))
         return result
     except Exception as exc:

@@ -155,9 +155,16 @@ def extend(home,folder,tools,config,conn,rows,proofs,mode,progress):
     if any(r.get('pure') and r.get('quality_ok') for r in rows):
         return
     try:
-        origin=alphafold(home,target,folder/'model')
+        archive=conn.get('model_archive')
+        if archive:
+            require(archive in conn['files'], '模型未绑定到本批来源')
+            origin=read_json(verified_file(home,archive))
+            require(all(f in conn['files'] for f in origin['files']), '模型原件未完整归档')
+        else:
+            origin=alphafold(home,target,folder/'model')
+            archive=file_record(home,folder/'model/inspection.json','site_model')
         cif,mapped,record=model_data(home,origin,target)
-        proof=dict(archive=file_record(home,folder/'model/inspection.json','site_model'),sites=[])
+        proof=dict(archive=archive,sites=[])
         proofs.append(proof)
         run(folder/'predict',origin['spec'],cif,mapped,record,proof,-1,origin)
     except (ValueError,KeyError,RuntimeError,OSError,IndexError,TypeError,StopIteration) as exc:
