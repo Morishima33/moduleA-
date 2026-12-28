@@ -163,6 +163,15 @@ def info(ctx,active):
     if phase=='completed' and state.get('scores'):
         packet=read_json(verified_file(ctx['home'],state['scores']))
         require(packet['data']['lock']==state['lock'] and packet['digest']==fingerprint(packet['data']),'评分归档不符')
+        if out.get('live'):
+            from science_modules.a06.protein_heatmap import identifiers, protein_info, annotated_targets
+            data=packet['data']
+            cs={row['compound_id']:row for row in data['compounds']}
+            rs={row['target_id']:row for row in annotated_targets(data['receptors'],doc['rows'])}
+            for item in out['live']['items']:
+                compound=cs[item['compound_id']]
+                code,group=protein_info(rs[item['target_id']])
+                item.update(cid=identifiers(compound),uniprot=code,protein_group=group)
     if not view['counts']['included']:
         out.update(reason_zh='没有符合当前策略和质控要求的位点。本批未启动对接。')
     return dict(out,rows=rows,choices=choices,review_hash=fingerprint(doc),counts=view['counts'],

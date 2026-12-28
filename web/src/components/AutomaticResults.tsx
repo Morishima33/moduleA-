@@ -65,7 +65,7 @@ export default function AutomaticResults({studyId, latest, readOnly=false}: {stu
           </div>
           <div className="row" style={{display:'flex',flexWrap:'wrap',gap:8}}><Button disabled={!compounds.length||!targets.length} onClick={preview}>预览显示选择</Button><Button disabled={readOnly||!matrix.enabled||!compounds.length||!targets.length} loading={exportBusy} onClick={exportFiles}>生成图表和矩阵下载</Button></div>
           <p className="muted">显示选择不改变计算对象或评分。重点图与完整矩阵共用完整同批色标；完整表的“**”仅标记原始评分≤−8，不表示统计显著性。</p>
-          <h4>重点展示：{matrix.view.heatmap.rows.length}×{matrix.view.heatmap.columns.length}热图</h4>
+          <h4>重点展示：{matrix.view.heatmap.columns.length} 个蛋白 × {matrix.view.heatmap.rows.length} 种成分</h4>
           <div style={{overflowX:'auto',maxWidth:'100%'}}><img alt="本批重点对接热图" src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(matrix.svg)} style={{display:'block',width:'100%',minWidth:600}}/></div>
           <div className="row" style={{display:'flex',flexWrap:'wrap',gap:12}}>{matrix.downloads.map(f=><a key={f.url} href={f.url} style={{overflowWrap:'anywhere',maxWidth:'100%'}}>{f.name}</a>)}</div>
           <section id="automatic-full-matrix" style={{minWidth:0,scrollMarginTop:90}}>

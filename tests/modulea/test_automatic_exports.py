@@ -54,8 +54,11 @@ class AutomaticExportTests(unittest.TestCase):
         self.assertEqual(cells[1][0]["threshold_mark"], "")
         self.assertEqual(cells[0][1]["state"], "failed")
         self.assertEqual(cells[1][1]["state"], "NA")
-        self.assertIn('stroke-dasharray="4 4"', heatmap_svg(view))
-        self.assertNotIn("225", heatmap_svg(view))
+        self.assertIn('fill="#D6D6D6"', heatmap_svg(view))
+        from xml.etree import ElementTree as ET
+        figure = ET.fromstring(heatmap_svg(view))
+        self.assertEqual(len(figure.findall('.//{*}title')), 4)
+        self.assertNotIn("225", ' '.join(figure.itertext()))
 
     def test_all_na_has_no_invented_color_range(self):
         value = packet()

@@ -159,6 +159,7 @@ class SystemRescueDisplayV2Tests(unittest.TestCase):
                                                                for i, ref in enumerate(files)]}
         before = deepcopy((self.packet, run, result))
         class Reader:
+            root = self.home
             def location(_, sid):
                 return self.home
         apply(Reader(), {'study_id': self.packet['study_id']}, run, result, response)

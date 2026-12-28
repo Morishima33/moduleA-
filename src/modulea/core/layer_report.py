@@ -93,6 +93,13 @@ def publish(ctx, state, doc, sid):
     snapshot = dict(state='complete' if accepted == len(details) else 'partial',
                     study_label_zh=label+' · 分层对接专项 · '+mode, stages=[dict(stage='A06')])
     folder = Path(mkdtemp(prefix='A07_', dir=ctx['base']/state['job']))
+    # 按已核验的原始分绘图，D 级标在格内，不改变实际纳入计数。
+    from science_modules.a06.protein_heatmap import pages, annotated_targets
+    display_rows = [dict(row,score=row.get('audit',{}).get('raw_score', row['score']),
+                         display_grade=row.get('audit',{}).get('grade')) for row in data['rows']]
+    packet = dict(compounds=data['compounds'], receptors=annotated_targets(data['receptors'],doc.get('rows',[])),
+                  pairs=display_rows)
+    result['score_figures'] = [paths['png'] for paths, _ in pages(packet, folder/'matrix', rows=20)]
     automatic_report._render(home, folder, state['job'], snapshot, None, stages, {'A06': result})
     refs = {k: file_record(home, folder/name, role)
             for k, (name, role) in zip(('main', 'brief'), automatic_report.FILES)}

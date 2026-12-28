@@ -52,9 +52,16 @@ def validate_files(home, packet, names, allowed, files):
             selected_compounds=focus['compound_ids'], selected_targets=focus['target_ids'])
         views.append(('focus', focused, False))
     for role, selected, full in views:
-        require(raw['plot_a06_rescue_' + role + '_svg'] == render.heatmap_svg(selected, full=full).encode('utf-8'),
+        from science_modules.a06 import protein_heatmap as plot
+        raw_svg = raw['plot_a06_rescue_' + role + '_svg']
+        require(plot.matches(raw_svg,selected,full,render.heatmap_svg),
                 '名称SVG与同批矩阵、焦点或范围说明不同')
-        geometry, _ = render._renderer(view['science_version'])['_drawing'](selected, full=full)
-        require(png_size(raw['plot_a06_rescue_' + role + '_png']) == [geometry['width'] * 2, geometry['height'] * 2],
+        if f'data-template="{plot.VERSION}"'.encode() in raw_svg[:180]:
+            width, height, _ = plot.view_graph(selected,full)
+            scale = plot.pixel_scale(width,height)
+        else:
+            geometry, _ = render._renderer(view['science_version'])['_drawing'](selected, full=full)
+            width, height, scale = geometry['width'], geometry['height'], 2
+        require(png_size(raw['plot_a06_rescue_' + role + '_png']) == [width*scale,height*scale],
                 '名称PNG尺寸与同批完整或焦点图不同')
     return view

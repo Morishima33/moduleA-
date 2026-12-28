@@ -52,6 +52,8 @@ def export(root,packet,folder,*,font_path):
         selected=functions['build_view'](packet,selected_compounds=focus['compound_ids'],selected_targets=focus['target_ids'])
         scope.append(('焦点','focus',selected,False))
     for label,role,drawing,full in scope:
+        from . import protein_heatmap as plot
+        drawing = dict(drawing,figure_template=plot.VERSION)
         png=folder/f'A06_{label}结合能热图.png';svg=folder/f'A06_{label}结合能热图.svg'
         content=functions['heatmap_svg'](drawing,full=full).replace('Microsoft YaHei,Arial,sans-serif',
                    escape(family+',Arial,sans-serif',quote=True))

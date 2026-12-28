@@ -148,6 +148,8 @@ def export(root, packet, names, folder, *, font_path=None, allowed_original_name
         require(False, '名称修订目录已存在，禁止并发覆盖，请使用独立修订目录')
     figures = []
     for label, role, drawing, full in drawings:
+        from . import protein_heatmap as plot
+        drawing = dict(drawing,figure_template=plot.VERSION)
         png, svg = folder / f'A06_{label}结合能热图.png', folder / f'A06_{label}结合能热图.svg'
         svg.write_text(heatmap_svg(drawing, full=full), encoding='utf-8')
         _renderer(drawing['science_version'])['_png'](drawing, png, full=full, font_path=font)

@@ -1,4 +1,5 @@
 import {Button, InputNumber, Progress, Select} from 'antd';
+import ProteinHeatmap from './ProteinHeatmap';
 import {useState} from 'react';
 import type {LayerPair,PocketReviewInfo} from '../api/types';
 
@@ -37,9 +38,9 @@ export default function LayerMatrix({info,control}:{info:PocketReviewInfo;contro
     [r.compound,r.symbol,r.compound_id,r.target_id].some(s=>s.toLowerCase().includes(filter.toLowerCase())));
   const rows=all.filter(r=>(group===3 || groups[group].includes(r.grade)) &&
     (cutoff==null || (r.score!=null && r.score<cutoff && !['D','NA'].includes(r.grade))));
-  const targets=[...new Set(rows.map(r=>r.symbol))];
-  const names=new Map(rows.map(r=>[r.compound_id,r.compound]));
-  const cells=new Map(rows.map(r=>[JSON.stringify([r.compound_id,r.symbol]),r]));
+  const targets=[...new Map(rows.map(r=>[r.target_id,{id:r.target_id,name:r.symbol,code:r.uniprot,group:r.protein_group}])).values()];
+  const names=[...new Map(rows.map(r=>[r.compound_id,{id:r.compound_id,name:r.compound,code:r.cid}])).values()];
+  const cells=new Map(rows.map(r=>[JSON.stringify([r.compound_id,r.target_id]),r]));
   const pick=cells.get(selected);
   const scored=live.items.filter(r=>r.score!=null).length;
   const excluded=live.items.filter(r=>r.grade==='D').length;
@@ -70,20 +71,14 @@ export default function LayerMatrix({info,control}:{info:PocketReviewInfo;contro
     <div style={{display:'flex',flexWrap:'wrap',gap:16}}>
       {groups.map(g=><span key={g.length}><strong>{g.join('/')}</strong>　&lt; −6　{countHits(all,g,-6)}　&lt; −8　{countHits(all,g,-8)}</span>)}
     </div>
-    <div style={{overflow:'auto',maxHeight:400}}>
-      {!rows.length?'当前筛选范围内暂无结果':
-      <table style={{borderSpacing:3,whiteSpace:'nowrap'}}><thead><tr><th>成分 / 蛋白</th>{targets.map(t=><th key={t}>{t}</th>)}</tr></thead>
-      <tbody>{[...names].map(([id,name])=><tr key={id}><th style={{textAlign:'left',maxWidth:200,overflow:'hidden',textOverflow:'ellipsis'}} title={id}>{name}</th>
-        {targets.map(t=>{
-          const key=JSON.stringify([id,t]),r=cells.get(key);
-          return <td key={key}>{r?<button type="button" onClick={()=>setSelected(key)} title={r.reason}
-            style={{padding:'7px 10px',width:'100%',cursor:'pointer',border:0,borderRadius:4,color:'#102837',
-              background:['D','NA'].includes(r.grade)?'#ebedef':'rgba(20,155,148,'+Math.min(.74,Math.max(.08,-(r.score??0)/15))+')'}}>
-            {r.score??''} {r.grade}</button>:'—'}</td>;
-        })}</tr>)}</tbody></table>}
-    </div>
+    {!rows.length?'当前筛选范围内暂无结果':
+      <ProteinHeatmap label="分层对接评分热图" proteins={targets} compounds={names} download
+        range={live.items.map(r=>r.score)} cell={(id,tid)=>{
+          const key=JSON.stringify([id,tid]),r=cells.get(key);
+          return r ? {score:r.score,grade:r.grade,note:r.reason,pick:()=>setSelected(key)} : undefined;
+        }}/>}
     {pick && <div role="status">{pick.compound} · {pick.symbol} · {pick.grade} {pick.structure_grade} {pick.pose_grade}
       · 尝试 {pick.attempts??0} 次 · 位点 {pick.site_grade??'—'} {pick.expanded?' · 已扩盒一次':''} · 接触残基 {pick.contacts.join('、')||'无'} {pick.reason}</div>}
-    <span className="small muted">点击格子看依据。颜色越深，原始评分越低。灰格仅供核查，C* 表示定位存疑。</span>
+    <span className="small muted">点击评分查看依据。灰色 NA 表示没有评分，— 表示未展示。D 级保留原始分数，不计入统计。</span>
   </div>;
 }

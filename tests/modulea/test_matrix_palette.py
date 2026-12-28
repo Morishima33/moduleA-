@@ -7,7 +7,7 @@ from docx import Document
 from PIL import Image
 from contracts import ContractError
 from science_modules.a06.matrix_palette import VERSION,PALETTE,color
-from science_modules.a06.matrix_exports import export_heatmap,heatmap_svg,layout
+from science_modules.a06.matrix_exports import export_heatmap,heatmap_svg,legacy_heatmap_svg
 from science_modules.a06.matrix_report_section import replace_section,validate_section
 from science_modules.a06.matrix_display import matrix_view
 from tests.modulea.test_docking_matrix import MatrixTests,ReviewTests
@@ -21,7 +21,14 @@ class PaletteTests(MatrixTests):
   self.assertIn(f'{matrix["score_range"][0]:.4g}',matrix['heatmap_svg'])
  def test_png_svg_report_same_batch(self):
   m=self.view();paths=export_heatmap(m,self.root/'exports');self.assertEqual(paths['svg'].read_text(encoding='utf-8'),m['heatmap_svg'])
-  image=Image.open(paths['png']);g=layout(m);cell=m['heatmap']['cells'][0][0];expected=tuple(int(cell['color'][i:i+2],16) for i in (1,3,5));self.assertEqual(image.getpixel(((g['left']+5)*3,(g['top']+5)*3)),expected)
+  from science_modules.a06 import protein_heatmap as plot
+  graph=plot.view_graph(m)
+  _,x,y,_,_,fill,cell=next(item for item in graph[2] if item[0]=='cell')
+  self.assertEqual(fill,plot.BLUE)
+  self.assertIn(fill,m['heatmap_svg'])
+  self.assertIn(cell['color'],legacy_heatmap_svg(m))
+  with Image.open(paths['png']) as image:
+   self.assertEqual(image.getpixel(((x+5)*3,(y+5)*3)),(20,77,151))
   doc=Document();doc.add_heading('5 GO与KEGG富集结果',level=1);doc.add_heading('6 分子对接结果',level=1);doc.add_paragraph('OLD HEATMAP');doc.add_heading('7 待进一步核验的研究线索',level=1);replace_section(doc,m,paths['png']);buf=BytesIO();doc.save(buf);buf.seek(0);loaded=Document(buf);validate_section(loaded,m);self.assertEqual(len(loaded.tables[0].rows),16);self.assertEqual(len(loaded.tables[0].columns),16);self.assertNotIn('OLD HEATMAP',[p.text for p in loaded.paragraphs]);self.assertEqual(len(loaded.inline_shapes),1)
   self.assertEqual(loaded.sections[1].page_width>loaded.sections[1].page_height,True);self.assertEqual(loaded.sections[-1].page_width<loaded.sections[-1].page_height,True)
  def test_report_wrapper_keeps_structure_setup_and_explanation(self):

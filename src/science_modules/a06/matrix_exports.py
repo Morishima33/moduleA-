@@ -45,6 +45,11 @@ def label(matrix):
 
 # 使用标准库生成完整SVG，前端与下载使用同一份图件。
 def heatmap_svg(matrix):
+    from . import protein_heatmap as plot
+    return plot.svg(plot.view_graph(validate_matrix(matrix)), plot.description(matrix,False))
+
+
+def legacy_heatmap_svg(matrix):
     validate_matrix(matrix);h=matrix["heatmap"];g=layout(matrix);p=matrix["palette"];low,high=matrix["score_range"];x,y=g["left"],g["top"];bottom=y+len(h["rows"])*g["rh"]
     pieces=[f'<svg xmlns="http://www.w3.org/2000/svg" width="{g["width"]}" height="{g["height"]}" viewBox="0 0 {g["width"]} {g["height"]}" role="img" aria-label="重点结合能热图">', '<rect width="100%" height="100%" fill="white"/>',f'<defs><linearGradient id="scores"><stop offset="0%" stop-color="{p["high_color"]}"/><stop offset="100%" stop-color="{p["low_color"]}"/></linearGradient></defs>']
     # 色标与单元格共用函数；红蓝使用历史平滑分段，不能只线性连接两个端点。
@@ -74,7 +79,12 @@ def heatmap_svg(matrix):
     pieces.append('</svg>');return ''.join(pieces)
 
 # 科学后台才加载Pillow；接口读取与SVG生成仍只使用标准库。
-def export_heatmap(matrix,directory,font_path=None):
+def export_heatmap(matrix, directory, font_path=None):
+    from .protein_heatmap import export_view
+    return export_view(matrix, directory, font_path, bilingual=False)
+
+
+def legacy_export_heatmap(matrix,directory,font_path=None):
     from PIL import Image,ImageDraw,ImageFont
     import os
     validate_matrix(matrix);folder=Path(directory);folder.mkdir(parents=True,exist_ok=True)
@@ -96,5 +106,5 @@ def export_heatmap(matrix,directory,font_path=None):
         text(x,bottom+64,f'{high:.4g}',12);text(x+300,bottom+64,f'{low:.4g}',12,"end");text(x+320,bottom+43,"kcal/mol",12)
     text(20,bottom+94,label(matrix),12);text(20,bottom+116,p["label_zh"]+"；完整同批范围，不设通用阈值。",12);text(20,bottom+138,"A/B为候选梯队，与结构质控分开；对接评分不能直接证明药效。",12)
     for i,reason in enumerate(na_lines(matrix)):text(20,bottom+160+i*18,reason,12)
-    svg=folder/"A06_01_重点结合能热图.svg";png=folder/"A06_01_重点结合能热图.png";svg.write_text(heatmap_svg(matrix),encoding="utf-8");image.save(png,dpi=(288,288))
+    svg=folder/"A06_01_重点结合能热图.svg";png=folder/"A06_01_重点结合能热图.png";svg.write_text(legacy_heatmap_svg(matrix),encoding="utf-8");image.save(png,dpi=(288,288))
     return {"svg":svg,"png":png}

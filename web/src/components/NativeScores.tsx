@@ -13,10 +13,10 @@ export default function NativeScores({data}:{data:NativeScoreDisplay}) {
   return <section className="card" style={{minWidth:0}}>
     <SectionHead title="本平台评分与构象" extra="完整组合、NA及实际执行保持"/>
     <Alert type="info" showIcon message={data.review_note_zh} description={data.scope_note_zh}/>
-    <p className="small muted">{data.colour_note_zh}</p>
+    <p className="small muted">热图中灰色 NA 表示没有可用评分。</p>
     <Space wrap>{data.downloads.map(file=><Button key={file.url} size="small" href={file.url}>{file.label_zh}</Button>)}</Space>
     <h3>成功对象焦点热图</h3>
-    <Matrix matrix={data.heatmap} label="本平台成功对象焦点热图" onPick={setPicked}/>
+    <Matrix range={data.score_range} matrix={data.heatmap} label="本平台成功对象焦点热图" onPick={setPicked}/>
     <h3>完整矩阵（{data.table.rows.length}×{data.table.columns.length}）</h3>
     <Matrix matrix={data.table} label="本平台完整评分矩阵" onPick={setPicked}/>
     <p className="small muted">点击格子核对原始精度及原因。NA表示未形成有效评分，不能解释为结合差。</p>

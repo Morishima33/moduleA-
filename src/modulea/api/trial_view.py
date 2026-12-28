@@ -16,7 +16,8 @@ from science_modules.a06.trial_presentation import (
 from science_modules.a06.trial_rules import validate_matrix
 from storage import read_json, verified_file, within
 from modulea.core.compound_names import compound_names
-from science_modules.a06.bilingual_heatmap import matrix as bilingual_matrix, heatmap_svg, VERSION as BILINGUAL_VERSION
+from science_modules.a06.bilingual_heatmap import matrix as bilingual_matrix, VERSION as BILINGUAL_VERSION
+from science_modules.a06 import protein_heatmap as plot
 
 
 def color(score, low, high):
@@ -143,7 +144,7 @@ def trial_info(workflow, manifest, busy=False):
         "heatmap_targets": packet["display"]["config"]["heatmap_targets"],
         "palette": PALETTE,
         "display_version": BILINGUAL_VERSION if bilingual_downloads else VERSION,
-        "heatmap_svg": heatmap_svg(bilingual_matrix(packet, names)) if bilingual_downloads else None,
+        "heatmap_svg": plot.svg(plot.view_graph(bilingual_matrix(packet, names))) if bilingual_downloads else None,
         "annotation_legend": LEGEND,
         "annotation_threshold": THRESHOLD,
     }

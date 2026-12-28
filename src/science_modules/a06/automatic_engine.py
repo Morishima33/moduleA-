@@ -35,45 +35,11 @@ def preparation_source(connection):
     return source
 
 
-# 完整二维表和图使用同一原始评分；NA白底，不用零填补。
+# 完整二维表和图使用同一原始评分；NA灰底，不用零填补。
 def draw_matrix(packet, folder):
-    from PIL import Image, ImageDraw, ImageFont
-    compounds, receptors = packet["compounds"], packet["receptors"]
-    pairs = {(r["compound_id"], r["target_id"]): r for r in packet["pairs"]}
-    scores = [r["score"] for r in packet["pairs"] if r["state"] == "completed"]
-    low, high = (min(scores), max(scores)) if scores else (None, None)
-    width, height = max(900, 330 + 90 * len(receptors)), 170 + 36 * len(compounds)
-    image = Image.new("RGB", (width, height), "white")
-    draw = ImageDraw.Draw(image)
-    font_path = Path("C:/Windows/Fonts/msyh.ttc")
-    font = ImageFont.truetype(str(font_path), 13) if font_path.is_file() else ImageFont.load_default()
-    draw.text((18, 12), "自动对接原始Top-1评分（kcal/mol）；越负越红，越不负越蓝；NA不填零", font=font, fill="#17212B")
-    draw.text((18, 36), f"有效范围：{low} 至 {high}；严格与探索范围请查同批明细", font=font, fill="#52616B")
-    for j, receptor in enumerate(receptors):
-        draw.text((305 + j * 90, 72), receptor["symbol"], font=font, fill="#17212B")
-        draw.text((305 + j * 90, 92), receptor["quality"], font=font, fill="#52616B")
-    for i, compound in enumerate(compounds):
-        draw.text((12, 128 + i * 36), (compound.get("name") or compound["compound_id"])[:35], font=font, fill="#17212B")
-        for j, receptor in enumerate(receptors):
-            row = pairs[(compound["compound_id"], receptor["target_id"])]
-            color, text = (255, 255, 255), "NA"
-            if row["state"] == "completed":
-                fraction = (row["score"] - low) / (high - low) if high != low else .5
-                a, b, amount = ((178, 24, 43), (247, 247, 247), fraction * 2) if fraction <= .5 else ((247, 247, 247), (33, 102, 172), (fraction - .5) * 2)
-                color = tuple(round(x + (y - x) * amount) for x, y in zip(a, b))
-                text = str(row["score"])
-            x, y = 300 + j * 90, 122 + i * 36
-            draw.rectangle((x, y, x + 86, y + 32), fill=color, outline="#DCE1E5" if row["state"] == "completed" else None)
-            if row["state"] != "completed":
-                for offset in range(0, 86, 8):
-                    for edge in (y, y+32):
-                        draw.line((x+offset, edge, min(x+offset+4, x+86), edge), fill="#AAB4BE")
-                for offset in range(0, 32, 8):
-                    for edge in (x, x+86):
-                        draw.line((edge, y+offset, edge, min(y+offset+4, y+32)), fill="#AAB4BE")
-            draw.text((x + 8, y + 7), text, font=font, fill="#17212B")
+    from . import protein_heatmap as plot
     folder.mkdir(parents=True, exist_ok=True)
-    image.save(folder / "A06_automatic_heatmap.png")
+    plot.png(plot.figure(plot.packet_part(packet)), folder / "A06_automatic_heatmap.png")
     with (folder / "A06_automatic_scores.csv").open("w", encoding="utf-8-sig", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=["compound_id", "target_id", "state", "score", "quality", "reason_zh"])
         writer.writeheader()

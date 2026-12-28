@@ -491,8 +491,8 @@ export interface RescueCell {
   color:string;text_color:string;downloads:RescueDownload[];evidence_url?:string;
 }
 export interface RescueMatrix {
-  rows:{compound_id:string;name:string;name_en:string;name_zh:string;label:string;name_scope?:string;name_scope_note_zh?:string}[];
-  columns:{target_id:string;symbol:string;label:string;quality:string;candidate_grade:string}[];
+  rows:{cid?:string;compound_id:string;name:string;name_en:string;name_zh:string;label:string;name_scope?:string;name_scope_note_zh?:string}[];
+  columns:{target_id:string;symbol:string;label:string;quality:string;candidate_grade:string;uniprot?:string;protein_group?:string}[];
   cells:RescueCell[][];
 }
 export interface SystemRescueDisplay {
@@ -880,6 +880,7 @@ export interface PocketRow {
 /** 研究正式批次和联合试跑共用审核视图，后者另外绑定独立富集任务。 */
 export type DockingMode = 'strict' | 'standard' | 'extended';
 export interface LayerPair {
+  cid?:string; uniprot?:string; protein_group?:string;
   compound:string; compound_id:string; parent:string; symbol:string; target_id:string;
   score:number|null; grade:string; layer:DockingMode|null; reason:string; structure_grade?:string;
   attempts?:number; site_grade?:string; pose_grade:string; contacts:string[]; expanded:boolean;

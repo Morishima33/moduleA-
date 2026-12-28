@@ -7,6 +7,7 @@ import os
 from contracts import require, fingerprint
 from storage import verified_file, file_record, read_json, write_json, new_id
 from . import layered, plan_score_pair as pair
+from .protein_heatmap import identifiers, protein_info
 from .plan_scoring_inputs import ligand_record
 
 _LOCKS=[Lock() for _ in range(32)]
@@ -239,7 +240,9 @@ def run(home,folder,compounds,receptors,planned,config,binary,progress,active,*,
                 continue
             c,r=cs[row['compound_id']],rs[row['target_id']]
             audit=row.get('audit',{})
-            items.append(dict(compound=c.get('name') or c['compound_id'],compound_id=c['compound_id'],
+            accession, group = protein_info(r)
+            items.append(dict(compound=c.get('name_zh') or c.get('name') or c['compound_id'],compound_id=c['compound_id'],
+                 cid=identifiers(c),uniprot=accession,protein_group=group,
                  parent=layered.parent_id(c),symbol=r['symbol'],target_id=r['target_id'],
                  attempts=len(audit.get('attempts',[])),
                  site_grade=audit.get('site_grade',r.get('site_grade','U')),

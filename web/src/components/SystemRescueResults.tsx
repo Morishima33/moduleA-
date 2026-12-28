@@ -3,8 +3,8 @@ import { Alert, Button, Collapse, Select, Space } from 'antd';
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import type { RescueCell, RescueEvidence, RescueMatrix, SystemRescueDisplay } from '../api/types';
-import { HEAT_GRADIENT } from '../lib/theme';
 import { SectionHead } from './common';
+import ProteinHeatmap from './ProteinHeatmap';
 import AcceptanceBundle from './AcceptanceBundle';
 
 /** 判断所选范围是否与工作台返回的默认范围逐项相同。 */
@@ -13,12 +13,24 @@ function sameSelection(selected:string[], initial:string[]) {
 }
 
 /** 直接排版后端返回的行列；不在页面裁切或推算科学结果。 */
-export function Matrix({ matrix, label, onPick }: {
+export function Matrix({ matrix, label, onPick, range }: {
+  range?:Array<number|null>;
   matrix:RescueMatrix;label:string;onPick:(cell:RescueCell)=>void;
 }) {
   const rows = matrix.rows.map((row, index) => ({row, index}));
   const columns = matrix.columns.map((column, index) => ({column, index}));
   if (!rows.length || !columns.length) return <p className="small muted">请选择要显示的成分和受体；完整矩阵保留在下方。</p>;
+  if (range) {
+    const ci=new Map(rows.map(({row,index})=>[row.compound_id,index]));
+    const ri=new Map(columns.map(({column,index})=>[column.target_id,index]));
+    return <ProteinHeatmap label={label} range={range}
+      compounds={matrix.rows.map(c=>({id:c.compound_id,name:c.name_zh||c.label,code:c.cid}))}
+      proteins={matrix.columns.map(r=>({id:r.target_id,name:r.symbol||r.label,code:r.uniprot,group:r.protein_group}))}
+      cell={(id,tid)=>{
+        const v=matrix.cells[ci.get(id)!][ri.get(tid)!];
+        return {score:v.score,note:[v.source_zh,v.quality,v.reason_zh].filter(Boolean).join(' · '),pick:()=>onPick(v)};
+      }}/>;
+  }
   return <div style={{overflowX:'auto',maxWidth:'100%',minWidth:0}}>
     <table aria-label={label} style={{borderCollapse:'collapse',fontSize:12,width:'100%'}}>
       <thead><tr><th scope="col" style={{padding:8,minWidth:180,textAlign:'left'}}>本批成分记录</th>
@@ -88,7 +100,7 @@ export default function SystemRescueResults({data}:{data:SystemRescueDisplay}) {
     <SectionHead title="受体补救与完整评分" extra="点击格子核对原值、来源与证据"/>
     <Alert type="info" showIcon message={data.review_note_zh} description={data.scope_note_zh}/>
     {data.acceptance_url&&<AcceptanceBundle key={data.acceptance_url} url={data.acceptance_url} revision={data.presentation_revision}/>}
-    <p className="small muted">{data.colour_note_zh}</p>
+    <p className="small muted">热图按整批评分着色。灰色 NA 表示没有可用评分。</p>
     {data.downloads.length>0 && <Space wrap style={{marginBottom:14}}>{data.downloads.map(file=><Button key={file.url} size="small" href={file.url}>{file.label_zh}</Button>)}</Space>}
 
     <h3 style={{fontSize:16}}>焦点热图</h3>
@@ -108,14 +120,7 @@ export default function SystemRescueResults({data}:{data:SystemRescueDisplay}) {
       </Space>
     </div>}
     {focusError?<Alert type="error" showIcon message={focusError}/>:focusLoading?
-      <p role="status">正在读取本批焦点范围…</p>:<Matrix matrix={focused} label="补救焦点热图" onPick={setPicked}/>}
-    <div className="small muted" style={{display:'flex',flexWrap:'wrap',gap:10,alignItems:'center',margin:'12px 0'}}>
-      <span>{data.score_range[0]??'无有效评分'} 更负</span>
-      <span aria-hidden style={{height:10,width:180,background:HEAT_GRADIENT}}/>
-      <span>{data.score_range[1]??'无有效评分'} 较不负（{data.unit}）</span>
-      <span>NA：白底虚线</span>
-    </div>
-
+      <p role="status">正在读取本批焦点范围…</p>:<Matrix range={data.score_range} matrix={focused} label="补救焦点热图" onPick={setPicked}/>}
     {picked && <div role="region" aria-label="组合评分与证据" style={{padding:14,border:'1px solid #DCE1E5',borderRadius:8,margin:'12px 0',overflowWrap:'anywhere'}}>
       <div style={{display:'flex',justifyContent:'space-between',gap:8}}>
         <strong>{compoundName(picked.compound_id)} × {targetName(picked.target_id)}</strong>

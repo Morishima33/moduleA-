@@ -117,6 +117,11 @@ def heatmap_svg(view):
 
 
 def export_heatmap(view, directory, font_path=None):
+    from .protein_heatmap import export_view
+    return export_view(view, directory, font_path, bilingual=True)
+
+
+def legacy_export_heatmap(view, directory, font_path=None):
     """科学后台生成288dpi PNG，SVG文字可完整选取核查。"""
     from PIL import Image, ImageDraw, ImageFont
 

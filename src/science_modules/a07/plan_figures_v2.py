@@ -161,6 +161,11 @@ def ppi(scope, folder):
 
 
 def heatmaps(facts, folder):
+    from science_modules.a06.protein_heatmap import pages
+    return pages(facts, folder)
+
+
+def legacy_heatmaps(facts, folder):
     """真实成分名可换行，列名取本批受体符号；评分、完整NA及配色复用既有规则。"""
     from science_modules.a05.figures import Canvas, wrap
     from science_modules.a06.matrix_palette import color, text_color, RED_BLUE

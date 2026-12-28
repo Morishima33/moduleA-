@@ -74,7 +74,7 @@ def figure(document,home,entry):
     path=verified_file(home,entry['record']);paragraph=document.add_paragraph()
     from docx.image.image import Image
     size=Image.from_file(str(path));width=min(14.0 if entry.get('module')=='A03' else 15.8,20.0*size.px_width/size.px_height)
-    if entry.get('module')=='A06':width=min(width,size.px_width*2.54/180)
+    if entry.get('module')=='A06':width=min(width,size.px_width*2.54/max(180,size.horz_dpi))
     if width<15.8:paragraph.alignment=1
     paragraph.add_run().add_picture(str(path),width=Cm(width))
     document.add_paragraph(entry['caption'])

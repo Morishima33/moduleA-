@@ -1,4 +1,5 @@
 // 新自动流程与旧15×15试算共用完整大表，避免后续迭代出现两套展示规则。
+import ProteinHeatmap from './ProteinHeatmap';
 export interface ScoreMatrixColumn {id:string; label:string; grade?:string}
 export interface ScoreMatrixCell {
   targetId:string; score:number|null; displayScore?:string; highlight?:boolean;
@@ -12,6 +13,13 @@ export interface ScoreMatrixRow {
 export default function DockingScoreMatrix({columns,rows,heatmap=false,label='完整结合能矩阵'}:{
   columns:ScoreMatrixColumn[];rows:ScoreMatrixRow[];heatmap?:boolean;label?:string;
 }) {
+  if(heatmap){
+    const lookup=new Map(rows.map(r=>[r.id,new Map(r.cells.map(c=>[c.targetId,c]))]));
+    return <ProteinHeatmap label={label}
+      compounds={rows.map(r=>({id:r.id,name:r.labelZh||r.label}))}
+      proteins={columns.map(t=>({id:t.id,name:t.label}))}
+      cell={(cid,tid)=>{const v=lookup.get(cid)?.get(tid);return v?{score:v.score,note:v.tooltip}:undefined;}}/>;
+  }
   return <div style={{overflowX:'auto',maxWidth:'100%',minWidth:0}}>
     <table aria-label={label} style={{borderCollapse:'collapse',fontSize:12,width:'100%'}}>
       <thead><tr><th scope="col" style={{background:'#0F5E6E',color:'white',padding:8,minWidth:130}}>成分</th>

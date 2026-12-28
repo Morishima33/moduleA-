@@ -246,6 +246,18 @@ def _render(home, target, run_id, snapshot, plan, stages, results):
         if not brief:
             columns.append('运行编号')
         table(document, stages, columns, font_size=8.5)
+        if (results.get('A06') or {}).get('score_figures'):
+            from docx.shared import Cm
+            document.add_heading('对接评分（kcal/mol）', 2)
+            for path in results['A06']['score_figures']:
+                require(path.parent == target/'matrix', '分层图件与报告批次不一致')
+                from docx.image.image import Image
+                intrinsic=Image.from_file(str(path))
+                shape = document.add_picture(str(path), width=Cm(min(16,2.54*intrinsic.px_width/intrinsic.horz_dpi)))
+                if shape.height > Cm(18):
+                    shape.width = int(shape.width*Cm(18)/shape.height)
+                    shape.height = Cm(18)
+            document.add_paragraph('灰色 NA 表示没有评分。D 级保留原始分数，不计入统计。')
         if plan:
             document.add_paragraph(f'方案指纹 {plan["parameter_hash"]}')
             if not brief:

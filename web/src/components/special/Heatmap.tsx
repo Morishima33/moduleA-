@@ -1,10 +1,8 @@
-// 文件用途：A06 结合能热图。默认“行=成分、列=受体”，可转置；颜色从最负深红平滑过渡到最不负深蓝；
-// 单个缺失格（value 为 null）显示白底“NA”虚线边，不填 0、不填灰；整行/整列无评分的对象由接口列在 omitted 中，图下说明。
+// 默认蛋白按行，仍允许手动转置核查。
+import ProteinHeatmap from '../ProteinHeatmap';
 import { Button, Space, Switch } from 'antd';
 import { useMemo, useState } from 'react';
 import type { Heatmap as HeatmapData } from '../../api/types';
-import { fmtNum } from '../../lib/format';
-import { HEAT_GRADIENT, heatColor, roleColor } from '../../lib/theme';
 import { SectionHead } from '../common';
 
 /** 被选中的格子 */
@@ -12,7 +10,7 @@ interface Picked { compound: string; receptor: string }
 
 /** A06 热图 */
 export default function Heatmap({ data }: { data: HeatmapData }) {
-  const [transposed, setTransposed] = useState(false); // 是否转置（行=受体）
+  const [transposed, setTransposed] = useState(true); // 是否转置（行=受体）
   const [picked, setPicked] = useState<Picked | null>(null); // 选中的格子
 
   // 受体按接口给出的 order 排序
@@ -34,47 +32,8 @@ export default function Heatmap({ data }: { data: HeatmapData }) {
     return v === undefined ? null : v;
   };
 
-  /** 渲染单个格子 */
-  const cell = (cid: string, rec: string) => {
-    const v = valueOf(cid, rec); // 该格数值
-    const sel = picked?.compound === cid && picked?.receptor === rec; // 是否选中
-    const label = `${nameOf(cid)} × ${receptorName(rec)}：${v === null ? '无有效评分（NA）' : `${v.toFixed(3)} ${data.unit}`}`; // 无障碍说明
-    if (v === null) {
-      // 缺失格：白底 NA，虚线边
-      return (
-        <button key={cid + rec} className="hm-cell" aria-label={label} title={label} onClick={() => setPicked({ compound: cid, receptor: rec })}
-          style={{ background: '#FFFFFF', color: '#3A4651', border: sel ? '2px solid #17212B' : '1px dashed #8C969E' }}>
-          NA
-        </button>
-      );
-    }
-    const c = heatColor(v, data.min, data.max); // 插值颜色
-    return (
-      <button key={cid + rec} className="hm-cell" aria-label={label} title={label} onClick={() => setPicked({ compound: cid, receptor: rec })}
-        style={{ background: c.bg, color: c.fg, border: sel ? '2px solid #17212B' : '1px solid transparent' }}>
-        {v.toFixed(3)}
-      </button>
-    );
-  };
-
-  /** 受体表头：名称 + 角色标签 */
-  const recHead = (name: string) => {
-    const r = recByName.get(name); // 受体信息
-    const rc = roleColor(r?.role_zh || ''); // 角色配色
-    return (
-      <>
-        <span className="mono" style={{ fontWeight: 500 }} title={name}>{receptorName(name)}</span>
-        {r?.role_zh && <span className="pill" style={{ background: rc.bg, color: rc.fg, fontSize: 11, padding: '0 6px' }}>{r.role_zh}</span>}
-      </>
-    );
-  };
-
-  // 行与列：默认行=成分，转置后行=受体
-  const rowKeys = transposed ? receptors.map((r) => r.name) : compounds.map((c) => c.compound_id);
-  const colKeys = transposed ? compounds.map((c) => c.compound_id) : receptors.map((r) => r.name);
-  const firstCol = transposed ? 120 : 140; // 行标题宽度（长名称自动换行）
-  const gridCols = `${firstCol}px repeat(${colKeys.length}, minmax(58px, 1fr))`; // 网格列定义
-  const minWidth = firstCol + colKeys.length * 61; // 最小宽度，超出时横向滚动（只在图内滚动）
+  const proteins=receptors.map(r=>({id:r.name,name:receptorName(r.name),group:r.role_zh}));
+  const compoundsAxis=compounds.map(c=>({id:c.compound_id,name:nameOf(c.compound_id)}));
 
   // 选中格子的详情
   const detail = picked && (() => {
@@ -104,34 +63,12 @@ export default function Heatmap({ data }: { data: HeatmapData }) {
         <Switch checked={transposed} onChange={setTransposed} />
         <span className="small">{transposed ? '行 = 受体，列 = 成分' : '行 = 成分，列 = 受体'}</span>
       </Space>
-      {/* 矩阵：只在图内横向滚动 */}
-      <div className="hm-scroll">
-        <div className="hm-grid" style={{ gridTemplateColumns: gridCols, minWidth }}>
-          <span />
-          {colKeys.map((k) => (
-            // 列头
-            <div key={'h' + k} className="hm-head">{transposed ? <span className="mono" style={{ overflowWrap: 'anywhere' }}>{nameOf(k)}</span> : recHead(k)}</div>
-          ))}
-          {rowKeys.map((rk) => [
-            // 行头
-            <div key={'r' + rk} className="hm-rowhead">
-              {transposed ? recHead(rk) : <span className="mono" style={{ fontWeight: 500 }}>{nameOf(rk)}</span>}
-            </div>,
-            // 该行的格子
-            ...colKeys.map((ck) => (transposed ? cell(ck, rk) : cell(rk, ck))),
-          ])}
-        </div>
-      </div>
-      {/* 图例 */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, fontSize: 12, color: '#3A4651', margin: '12px 0' }}>
-        <span>{fmtNum(data.min)} 更负</span>
-        <span style={{ flex: '0 1 240px', minWidth: 120, height: 10, borderRadius: 3, background: HEAT_GRADIENT }} />
-        <span>{fmtNum(data.max)} 较不负</span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ width: 26, height: 14, border: '1px dashed #8C969E', borderRadius: 2, fontSize: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>NA</span>
-          无有效评分
-        </span>
-      </div>
+      <ProteinHeatmap label="结合能热图" range={[data.min,data.max]}
+        compounds={transposed?compoundsAxis:proteins} proteins={transposed?proteins:compoundsAxis}
+        cell={(x,y)=>{
+          const compound=transposed?x:y,receptor=transposed?y:x;
+          return {score:valueOf(compound,receptor),pick:()=>setPicked({compound,receptor})};
+        }}/>
       {detail}
       {/* 图下说明：未展示的行/列与配色规则 */}
       <div className="small muted" style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -145,7 +82,7 @@ export default function Heatmap({ data }: { data: HeatmapData }) {
             </ul>
           </div>
         )}
-        <div>配色：{data.color_rule_zh}。</div>
+        <div>灰色 NA 表示没有可用评分。</div>
       </div>
     </section>
   );

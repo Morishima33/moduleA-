@@ -11,6 +11,7 @@ from textwrap import wrap
 
 from contracts import require
 from .matrix_palette import RED_BLUE, color, text_color
+from . import protein_heatmap as plot
 
 VERSION = "A06.automatic.display.1"
 
@@ -33,9 +34,9 @@ def build_view(packet, names=None, selected_compounds=None, selected_targets=Non
         item = names.get(compound["compound_id"], {})
         en = item.get("name_en") or compound.get("name_en") or compound.get("name") or compound["compound_id"]
         zh = item.get("name_zh") or compound.get("name_zh") or ""
-        rows.append({"compound_id": compound["compound_id"], "name_en": en, "name_zh": zh,
+        rows.append({"cid": compound.get("cid") or compound.get("pubchem_cid"), "compound_id": compound["compound_id"], "name_en": en, "name_zh": zh,
                      "name": zh or en, "name_evidence": deepcopy(item.get("evidence", []))})
-    columns = [{"target_id": r["target_id"], "symbol": r.get("symbol", r["target_id"]),
+    columns = [{**{k:r[k] for k in ("uniprot","uniprot_id","protein_group","group_zh","role_zh") if k in r}, "target_id": r["target_id"], "symbol": r.get("symbol", r["target_id"]),
                 "candidate_grade": r.get("candidate_grade", r.get("grade", "")),
                 "quality_zh": r.get("quality", "未通过")} for r in packet["receptors"]]
     require(len({r["compound_id"] for r in rows}) == len(rows) and len({r["target_id"] for r in columns}) == len(columns), "自动对象身份重复")
@@ -153,6 +154,12 @@ def _drawing(view, full=False, include_notes=True):
 
 
 def heatmap_svg(view, full=False, include_notes=True):
+    """按原始完整范围绘制当前展示子集。"""
+    validate_view(view)
+    return plot.svg(plot.view_graph(view, full), view['scope_note_zh'] if include_notes else '')
+
+
+def legacy_heatmap_svg(view, full=False, include_notes=True):
     """标准库内生成可编辑文字SVG，页面和下载使用同一布局。"""
     geometry, items = _drawing(view, full, include_notes)
     w, h = geometry["width"], geometry["height"]
@@ -170,7 +177,6 @@ def heatmap_svg(view, full=False, include_notes=True):
 
 def export(view, directory, font_path=None, include_notes=True):
     """科学子进程生成PNG/SVG/Excel/CSV；延迟依赖不进入网页进程。"""
-    from PIL import Image, ImageDraw, ImageFont
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, PatternFill, Font
     from openpyxl.comments import Comment
@@ -184,29 +190,9 @@ def export(view, directory, font_path=None, include_notes=True):
     require(font.is_file(), "请配置可用的中文绘图字体")
     files = {}
     for full, prefix, label in ((False, "heatmap", "重点"), (True, "full_heatmap", "完整")):
-        geometry, items = _drawing(view, full, include_notes)
-        scale = 3
-        image = Image.new("RGB", (geometry["width"] * scale, geometry["height"] * scale), "white")
-        draw, fonts = ImageDraw.Draw(image), {}
-        for item in items:
-            if item[0] == "rect":
-                _, x, y, width, height, fill, dashed = item
-                box = tuple(round(v * scale) for v in (x, y, x + width, y + height))
-                draw.rectangle(box, fill=fill)
-                if dashed:
-                    for start in range(0, round(width * scale), 8 * scale):
-                        for edge in (box[1], box[3]):
-                            draw.line((box[0] + start, edge, min(box[0] + start + 4 * scale, box[2]), edge), fill="#AAB4BE", width=scale)
-                    for start in range(0, round(height * scale), 8 * scale):
-                        for edge in (box[0], box[2]):
-                            draw.line((edge, box[1] + start, edge, min(box[1] + start + 4 * scale, box[3])), fill="#AAB4BE", width=scale)
-            else:
-                _, x, y, value, size, anchor, fill = item
-                if size not in fonts:
-                    fonts[size] = ImageFont.truetype(str(font), size * scale)
-                draw.text((x * scale, y * scale), value, fill=fill, font=fonts[size], anchor={"start": "ls", "middle": "ms", "end": "rs"}[anchor])
+        graph = plot.view_graph(view, full)
         png, svg = folder / f"A06_{label}结合能热图.png", folder / f"A06_{label}结合能热图.svg"
-        image.save(png, dpi=(288, 288))
+        plot.png(graph, png, font)
         svg.write_text(heatmap_svg(view, full, include_notes), encoding="utf-8")
         files[prefix + "_png"], files[prefix + "_svg"] = png, svg
     table = view["table"]

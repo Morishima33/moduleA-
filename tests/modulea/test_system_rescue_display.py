@@ -150,13 +150,14 @@ class SystemRescueDisplayTests(unittest.TestCase):
         before_review = deepcopy(response['review'])
         before_files = {p: p.read_bytes() for p in self.home.rglob('*') if p.is_file()}
         class Reader:
+            root = self.home
             def location(_, sid):
                 return self.home
         apply(Reader(), {'study_id': self.packet['study_id']}, run, result, response)
         shown = response['special']['system_rescue']
         self.assertEqual(shown['summary_rows'][0]['text'], '13')
         self.assertEqual(len(shown['table']['rows']), 16)
-        self.assertEqual(shown['table']['cells'][0][0]['downloads'][0]['url'], '/api/v1/studies/study_display/files/run_display.1')
+        self.assertEqual(shown['table']['cells'][0][0]['downloads'][0]['url'], '/api/v1/studies/study_display/files/run_display.1?expected_sha256=' + execution['sha256'])
         self.assertNotIn('unregistered', str(shown))
         self.assertIsNone(response['automatic_docking'])
         self.assertEqual(response['review']['can_review'], before_review['can_review'])

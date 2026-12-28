@@ -111,12 +111,13 @@ def assess(bundle,presentation=None):
                       'compound_name':compound['label'],'symbol':target['symbol'],'score':cell['score_text'],
                       'state':cell['state'],'reason_zh':cell['reason_zh']}
             require(all(row.get(k)==v for k,v in expected.items()),'已登记CSV对象、名称、评分或原因与矩阵不同')
-        require(raw['plot_a06_rescue_full_svg']==render.heatmap_svg(view,full=True).encode('utf-8'),
+        from science_modules.a06 import protein_heatmap as plot
+        require(plot.matches(raw['plot_a06_rescue_full_svg'],view,True,render.heatmap_svg),
                 '完整SVG与同批实际矩阵或名称不同')
         if 'plot_a06_rescue_focus_svg' in raw:
             focused=render.build_view(packet,selected_compounds=view['initial_focus']['compound_ids'],
                                      selected_targets=view['initial_focus']['target_ids'])
-            require(raw['plot_a06_rescue_focus_svg']==render.heatmap_svg(focused,full=False).encode('utf-8'),
+            require(plot.matches(raw['plot_a06_rescue_focus_svg'],focused,False,render.heatmap_svg),
                     '焦点SVG与同批成功对象或色标不同')
         for role,data in raw.items():
             row=deepcopy(exports[role])

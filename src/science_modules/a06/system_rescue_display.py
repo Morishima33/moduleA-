@@ -191,6 +191,9 @@ def _drawing(view, *, full):
 
 def heatmap_svg(view, *, full=True):
     """生成可编辑文字SVG，所有文字转义，NA以白底和虚线明确标注。"""
+    if view.get('figure_template'):
+        from . import protein_heatmap as plot
+        return plot.svg(plot.view_graph(view,full),plot.description(view,full))
     geometry, items = _drawing(view, full=full)
     width, height = geometry['width'], geometry['height']
     pieces = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><rect width="100%" height="100%" fill="white"/>']
@@ -207,6 +210,9 @@ def heatmap_svg(view, *, full=True):
 
 def _png(view, path, *, full, font_path):
     """仅在科学子进程延迟加载Pillow绘制PNG，不向HTTP进程引入依赖。"""
+    if view.get('figure_template'):
+        from . import protein_heatmap as plot
+        return plot.png(plot.view_graph(view,full),path,font_path)
     from PIL import Image, ImageDraw, ImageFont
     geometry, items = _drawing(view, full=full)
     scale = 2
@@ -251,6 +257,8 @@ def export(root, packet, folder, *, font_path=None):
         focused = build_view(packet, selected_compounds=focus['compound_ids'], selected_targets=focus['target_ids'])
         drawings.append(('焦点', 'focus', focused, False))
     for label, role, drawing, full in drawings:
+        from . import protein_heatmap as plot
+        drawing = dict(drawing,figure_template=plot.VERSION)
         png, svg = folder / f'A06_{label}结合能热图.png', folder / f'A06_{label}结合能热图.svg'
         svg.write_text(heatmap_svg(drawing, full=full), encoding='utf-8')
         _png(drawing, png, full=full, font_path=font)

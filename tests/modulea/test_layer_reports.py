@@ -59,7 +59,10 @@ class LayerReports(unittest.TestCase):
                 self.assertEqual(tag, 'download')
                 self.assertTrue(name.endswith('.docx'))
                 self.assertIn('wordprocessingml', mime)
-                tables = Document(BytesIO(raw)).tables
+                document = Document(BytesIO(raw))
+                self.assertEqual(len(document.inline_shapes), 1)
+                self.assertIn('灰色 NA', ' '.join(p.text for p in document.paragraphs))
+                tables = document.tables
                 self.assertIn('纳入 0/1 组', tables[0].rows[1].cells[2].text)
                 if kind == 'main':
                     self.assertIn('无合格位点', tables[-1].rows[1].cells[-1].text)
