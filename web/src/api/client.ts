@@ -278,6 +278,7 @@ export const api = {
     request<{task: Task; message_zh: string}>('POST', `/studies/${sid}/modules/A06/actions/${action}`, body),
   /** 首页研究卡片 */
   studyOpenings: () => request<{ items: StudyInfo[] }>('GET', '/study-openings'),
+  studyCard: (sid:string) => request<{card:StudyCard; inbox:GlobalInboxEntry[]}>('GET', '/studies/'+sid+'/card'),
   studies: () => request<{ items: StudyCard[] }>('GET', '/studies'),
   /** 回收站研究卡片 */
   trash: () => request<{ items: StudyCard[] }>('GET', '/trash'),

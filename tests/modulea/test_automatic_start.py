@@ -29,11 +29,19 @@ class AutomaticStartTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             manager = TaskManager(Settings(project_root=root, data_root=root, runtime_dir=root/'runtime'))
-            with patch.object(manager, '_spawn'):
-                task, _ = manager.submit('synthetic', 'a06_auto_start', 'test', request())
+            from contracts import ContractError
+            # 新任务必须先冻结口袋。用临时库中的旧排队记录测试升级后的取消行为。
+            with self.assertRaises(ContractError):
+                manager.submit('synthetic', 'a06_auto_start', 'test', request())
+            task_id = 'task_' + '1'*32
+            with manager._connect() as db:
+                db.execute("INSERT INTO tasks (task_id,study_id,kind,state,requested_by,log_path,created_at,payload)"
+                           " VALUES (?,?,?,?,?,?,?,?)",
+                           (task_id, 'synthetic', 'a06_auto_start', 'queued', 'test', str(root/'old.log'),
+                            '2026-01-01T00:00:00+00:00', json.dumps(request())))
             fail = Mock()
             with patch('modulea.core.kernel.Kernel', return_value=SimpleNamespace(workflow=lambda: SimpleNamespace(fail_automatic=fail))):
-                cancelled = manager.cancel(task['task_id'])
+                cancelled = manager.cancel(task_id)
             self.assertEqual(cancelled['state'], 'cancelled')
             self.assertEqual(fail.call_args.args[:2], ('synthetic', request()['request_id']))
 

@@ -38,11 +38,11 @@ def info(app, req, sid):
     return value
 
 
-def start(app, req, sid):
+def start(app, req, sid, *, body=None):
     """只接受当前输入指纹，阶段、资料范围及工具一律从服务器登记读取。"""
     from ..core import automatic_pipeline as core
 
-    body = req.json()
+    body = req.json() if body is None else body
     if (not isinstance(body, dict) or not {'expected_input_hash'} <= set(body) <= {'expected_input_hash','structure_priorities'}
             or not re.fullmatch('[0-9a-f]{64}', str(body['expected_input_hash']))):
         raise ApiError(422, 'VALIDATION_FAILED', '启动请求须提供当前研究输入指纹。')

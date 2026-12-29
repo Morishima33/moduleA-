@@ -1,0 +1,4 @@
+interface:
+  display_name: "Module A 科研计算"
+  short_description: "在本机查询研究、建档、补交来源、运行网络药理学分析和分子对接、下载报告"
+  default_prompt: "使用 $module-a 调用本机工作台，核对研究和计算进度。"

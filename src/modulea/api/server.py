@@ -72,7 +72,9 @@ class App:
             # 旧API-only嵌入仍可使用；运行交付健康检查明确报告配置错误。
             self.service_identity = None
             self._service_identity_error = str(error)
-        self.routes = [
+        from . import compute
+        self.routes = compute.routes(self) + [
+            ("GET", rf"/api/v1/studies/{ID}/card", self.get_card),
             ("GET", rf"/api/v1/studies/{ID}/workspace", self.get_workspace),
             ("GET", rf"/api/v1/studies/{ID}/opening", self.get_study_opening),
             ("GET", r"/api/v1/health", self.get_health),
@@ -994,6 +996,9 @@ class App:
         """下载本研究初始及当前方案，不修改研究状态。"""
         from .plan_creation_view import export
         return export(self, req, study_id)
+
+    def get_card(self, req, study_id):
+        return self.views.card_with_inbox(study_id)
 
     def list_studies(self, req):
         return {"items": self.views.study_cards(trashed=False)}
@@ -1990,7 +1995,9 @@ def make_handler(app: App):
                 if method == "POST":
                     if not self._origin_allowed():
                         raise ApiError(403, "FORBIDDEN_ORIGIN", "不接受其他网页发起的操作")
-                    if not secrets.compare_digest(self.headers.get("X-ModuleA-Token", ""), app.token):
+                    from . import compute
+                    expected = compute.token(app, Request(self, {})) if route.path.startswith(compute.PREFIX) else app.token
+                    if not secrets.compare_digest(self.headers.get("X-ModuleA-Token", ""), expected):
                         raise ApiError(403, "BAD_TOKEN", "操作令牌无效，请刷新页面")
                 request=Request(self, parse_qs(route.query))
                 if method == 'POST':

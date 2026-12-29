@@ -9,9 +9,10 @@ from ..tasks.manager import AUTOMATIC_PIPELINE
 _guard=Lock()
 
 
-def route(app,req,sid,writing=False):
+def route(app,req,sid,writing=False,*,body=None):
     study(app,sid,writing=writing)
-    body=req.json() if writing else {}
+    if body is None:
+        body=req.json() if writing else {}
     try:
         require(type(body) is dict,'请求格式错误')
         tid=body.get('trial_id') if writing else req.query1('trial_id')

@@ -16,13 +16,17 @@ def info(app,req,sid):
     return value
 
 
-def upload(app,req,sid):
+def upload(app,req,sid,*,new_only=False):
     """固定文件名与真实SHA进入队列，客户端不能提供服务端路径或批准字段。"""
     if app.tasks.active_for(sid):raise ApiError(409,'GATE_BLOCKED','请等待本研究当前任务结束')
     fields,files=req.multipart()
     try:
         require(set(fields)==FORM_FIELDS and set(files)=={'upload'},'手动上传字段错误，只接受一个原件，不接收路径、地址或通过覆盖')
         require(fields['confirmed']=='yes','请明确确认本研究原件上传')
+        if new_only:
+            existing=core.info(app.kernel.read_workflow(),sid)['sources']
+            require(not any(row['database']==fields['database'] for row in existing),
+                    '该库已有原件，计算接口不允许替换')
         raw=files['upload']['data'];require(0<len(raw)<=core.MAX_BYTES,'上传原件为空或超出16MiB边界')
         source={k:fields[k] for k in core.SOURCE_FIELDS-{'name'}};source['name']=files['upload']['name']
         body={k:fields[k] for k in ('request_id','expected_a00','expected_plan_id','expected_input_hash','author','note')}

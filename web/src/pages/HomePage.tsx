@@ -17,7 +17,8 @@ export default function HomePage() {
   const [openings, setOpenings] = useState<StudyInfo[] | null>(null);
   const [showStatus, setShowStatus] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
-  const [cards, setCards] = useState<StudyCard[] | null>(null); // 研究卡片
+  const [cards, setCards] = useState<Record<string,StudyCard>>({});
+  const [remaining,setRemaining] = useState(0); // 研究卡片
   const [error, setError] = useState<string | null>(null); // 读取失败说明
   const [inbox, setInbox] = useState<GlobalInboxEntry[]>([]); // 全局待办
   const [showTrash, setShowTrash] = useState(false); // 是否展开回收站
@@ -37,24 +38,35 @@ export default function HomePage() {
     return () => { current = false; };
   }, [app.refreshTick]);
 
-  // 详细状态按需走原完整核验。折叠时保留可立即打开的研究入口。
+  // 每项研究只取一次完整状态和待办。慢研究核验期间，其他入口可以照常使用。
   useEffect(() => {
-    if (!showStatus) return;
+    if (!showStatus || !openings) return;
     let current = true;
-    setCards(null);
+    setCards({});
+    setRemaining(openings.length);
     setStatusError(null);
     setInbox([]);
-    api.studies()
-      .then((r) => {
-        if (!current) return;
-        setCards(r.items); // 更新卡片
-        app.trackTasks(r.items.map((c) => c.active_task)); // 跟踪活动任务
-      })
-      .catch((e) => { if (current) setStatusError(errorText(e)); });
-    api.inbox().then((r) => { if (current) setInbox(r.items); }).catch(() => undefined); // 待办读取失败不影响卡片
+    const queue = openings.slice();
+    async function read() {
+      while (current && queue.length) {
+        const study = queue.shift()!;
+        try {
+          const {card,inbox} = await api.studyCard(study.study_id);
+          if (!current) return;
+          setCards(prev=>({...prev,[study.study_id]:card}));
+          setInbox(prev=>prev.concat(inbox));
+          app.trackTasks([card.active_task]);
+        } catch (e) {
+          if (current) setStatusError(prev=>[prev,study.title_zh+' · '+errorText(e)].filter(Boolean).join('；'));
+        } finally {
+          if (current) setRemaining(n=>n-1);
+        }
+      }
+    }
+    for(let i=0;i<Math.min(3,openings.length);i++) void read();
     return () => { current = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showStatus, app.refreshTick]);
+  }, [showStatus, openings]);
 
   // 展开回收站时读取列表
   useEffect(() => {
@@ -106,16 +118,16 @@ export default function HomePage() {
       {!!openings?.length && <Button style={{ alignSelf: 'flex-start' }} aria-expanded={showStatus}
         onClick={() => setShowStatus((open) => !open)}>{showStatus ? '收起详细状态' : '核验研究状态与待办'}</Button>}
       {showStatus && statusError && <Alert type="error" showIcon message={statusError} />}
-      {showStatus && cards === null && !statusError && <p role="status">正在读取研究状态与待办…</p>}
-      {showStatus && cards ? cards.map((c) => <StudyCardView key={c.study.study_id} card={c} />) : (
-        openings === null ? (!error && <Skeleton active />) : openings.length === 0 ? <Empty description="还没有研究。点上方按钮新建。" /> :
-          openings.map((study) => <article className="card study-card" key={study.study_id}>
+      {showStatus && remaining>0 && <p role="status">还有 {remaining} 项研究正在核验…</p>}
+      {openings === null ? (!error && <Skeleton active />) : openings.length === 0 ? <Empty description="还没有研究。点上方按钮新建。" /> :
+          openings.map((study) => showStatus && cards[study.study_id]
+            ? <StudyCardView key={study.study_id} card={cards[study.study_id]} />
+            : <article className="card study-card" key={study.study_id}>
             <h2 style={{margin:0,fontSize:19}}>{study.title_zh} <KindTag kind={study.kind} /></h2>
             {study.has_analysis_plan && app.session?.capabilities.system_pipeline
               ? <Button type="primary" href={hrefFor({ page: 'system-pipeline', studyId: study.study_id })}>打开计算工作台</Button>
               : <Button type="primary" href={hrefFor({ page: 'study', studyId: study.study_id })}>打开研究</Button>}
-          </article>)
-      )}
+          </article>)}
 
       {/* 回收站入口与列表 */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

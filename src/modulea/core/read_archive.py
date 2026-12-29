@@ -102,7 +102,15 @@ class ReadArchive:
             require(opened[:4] == signature[:4],
                     "归档文件读取期间发生变化，请刷新")
             data = stream.read() if content else None
-            digest = hashlib.sha256(data).hexdigest() if content else hashlib.file_digest(stream, "sha256").hexdigest()
+            if content:
+                digest = hashlib.sha256(data).hexdigest()
+            elif info.st_size <= 65536:
+                # 小附件不逐件分配 file_digest 的大缓冲区。多读一字节发现增长。
+                raw = stream.read(info.st_size + 1)
+                require(len(raw) == info.st_size, "归档文件读取期间发生变化，请刷新")
+                digest = hashlib.sha256(raw).hexdigest()
+            else:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
             size = len(data) if content else info.st_size
             require(self.signature(os.fstat(stream.fileno())) == opened,
                     "归档文件读取期间发生变化，请刷新")

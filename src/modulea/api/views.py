@@ -173,19 +173,34 @@ class Views:
         """首页目录逐项核对登记，不等待各研究的分析原件。"""
         from ..core.http_read_evidence import HttpReadVersionChanged, json_evidence_scope
 
-        items = []
-        for manifest in self.kernel.read_workflow().studies():
+        def opening(manifest):
             study_id = manifest['study_id']
             try:
                 with json_evidence_scope(self.kernel.settings.data_root, study_id):
                     info = self.study_opening(study_id)['study']
             except HttpReadVersionChanged:
-                continue  # 登记在读取中变动时，下次列表刷新再显示。
+                return None
             except ContractError:
                 info = self._study_info(study_id, self._manifest(study_id), intake={})
-            if not info['trashed']:
-                items.append(info)
-        return sorted(items, key=lambda info: info['updated_at'] or '', reverse=True)
+            return None if info['trashed'] else info
+
+        manifests = self.kernel.read_workflow().studies()
+        if len(manifests) < 2:
+            items = list(map(opening, manifests))
+        else:
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                items = list(pool.map(opening, manifests))
+        return sorted(filter(None, items), key=lambda info: info['updated_at'] or '', reverse=True)
+
+    def card_with_inbox(self, study_id):
+        """单项完整核验一次，状态和待办使用同一次取证。"""
+        manifest = self._manifest(study_id)
+        if manifest.get("trashed"):
+            raise not_found("研究 " + study_id)
+        card, = self._build_cards([manifest])
+        if card["study"]["trashed"]:
+            raise not_found("研究 " + study_id)
+        return {"card": card, "inbox": self._card_items([card])}
 
     def study_cards(self, trashed: bool = False) -> list[dict]:
         cards = self._card_batch(trashed)
@@ -372,8 +387,12 @@ class Views:
             return None
 
     def inbox(self) -> list[dict]:
+        return self._card_items(self._card_batch(trashed=False))
+
+    @staticmethod
+    def _card_items(cards):
         items = []
-        for card in self._card_batch(trashed=False):
+        for card in cards:
             states = card.pop("_states")
             for m in registry.ORDER:
                 if states[m]["code"] in ("review", "hold", "returned", "waiting", "failed"):
